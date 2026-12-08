@@ -73,7 +73,7 @@ export/
     preprocess.py   # collected per-field kernel chains + baked PARAMS + prepare(payload)
     postprocess.py  # collected decode kernels + baked CTX/ROUTES/_DECODERS + decode(outputs, restore)
     model.py        # generic onnxruntime glue (ExportedModel)
-    run.py          # generic CLI entrypoint
+    run.py          # generic CLI entrypoint: --payload-json, or --src <file|folder> --dst D
 ```
 
 `manifest.json`'s `specs` map lists every metadata file, including one entry per `extra_metadata` key. `task.json` carries the contract `_target_` (or null), the resolved tensor contract and `dynamic_axes`. `labels.json` carries label names when resolvable. `preprocess.json` is a lossless per-field summary of baked params for inspection only, and `runtime/preprocess.py` is the executable source of truth. `postprocess.json` carries the decode ctx.
@@ -84,7 +84,7 @@ export/
 
 - **preprocess**: per input field, collect the chain's kernels (owner-named, deduped by rendered source) and unroll them into `_prepare_<field>(payload)`. A `"value"` field keeps a straight-line unroll, since chains are static at export time; its collate step (`PreprocessStep.collate`) receives `[value]`, so the feed carries the batch dim the ONNX graph expects. A `"window"` field loops its `row_mapped` steps per row. `prepare(payload)` merges every field's feed entry and restore dict.
 - **postprocess**: collect each selected route's `kernel`, bake `CTX`, a `ROUTES` map, a `_DECODERS` map, and a generic `decode(outputs, restore)` slicing ONNX outputs per route.
-- write the generic `model.py` (converts the feed to numpy for ONNX Runtime) and `run.py` (JSON-serializes array atoms via `tolist`), then self-verify both directions. `_verify_prepare` runs the emitted `prepare` against a real seed and asserts exact per-field equality with the live `on_after_batch_transfer(_collate_fn([...]))` path. It is best-effort, skipping interactive datamodules, datamodules with no static seed, non-`"value"` fields, fields produced mid-graph, and graphs whose seed shape the lookup does not model. Only a clean mismatch raises. `_verify_decode` runs the emitted `decode` on a dummy forward and asserts per-route equality with `model.postprocess`.
+- write the generic `model.py` (converts the feed to numpy for ONNX Runtime) and `run.py` (JSON-serializes array atoms via `tolist`). `run.py --src <file|folder> --dst D` makes one payload per input and writes `D/predictions.jsonl` with a `source` per line, as `teia infer` does: a `.jsonl` line is a payload, a `.csv` row is `{key: row}` with numeric cells parsed, and any other file is `{key: path}`, where `key` is the bundle's single payload key. Then self-verify both directions. `_verify_prepare` runs the emitted `prepare` against a real seed and asserts exact per-field equality with the live `on_after_batch_transfer(_collate_fn([...]))` path. It is best-effort, skipping interactive datamodules, datamodules with no static seed, non-`"value"` fields, fields produced mid-graph, and graphs whose seed shape the lookup does not model. Only a clean mismatch raises. `_verify_decode` runs the emitted `decode` on a dummy forward and asserts per-route equality with `model.postprocess`.
 
 ### Requirements
 

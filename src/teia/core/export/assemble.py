@@ -367,6 +367,7 @@ class ExportedModel:
 _RUN_MODULE = '''from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -375,19 +376,61 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model import ExportedModel  # noqa: E402
 
 
+def _cell(text):
+    if text == "":
+        return None
+    for cast in (int, float):
+        try:
+            return cast(text)
+        except ValueError:
+            pass
+    return text
+
+
+def payloads(src, keys):
+    """``(source, payload)`` per input under ``src``: a .csv row as ``{key: row}``, a .jsonl line as the payload
+    itself, any other file as ``{key: path}``; ``key`` is the bundle's single payload key."""
+    files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.is_file())
+    for path in files:
+        if path.suffix == ".jsonl":
+            for i, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+                yield f"{path}#{i}", json.loads(line)
+            continue
+        if len(keys) != 1:
+            raise SystemExit(f"this bundle takes payload keys {keys}; give them as a .jsonl of payloads.")
+        if path.suffix == ".csv":
+            with path.open(newline="", encoding="utf-8") as handle:
+                for i, row in enumerate(csv.DictReader(handle)):
+                    yield f"{path}#{i}", {keys[0]: {name: _cell(value) for name, value in row.items()}}
+            continue
+        yield str(path), {keys[0]: str(path)}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run this exported Teia model.")
     parser.add_argument("--bundle-dir", default=str(Path(__file__).resolve().parents[1]))
-    parser.add_argument("--payload-json", help="Inline JSON payload, e.g. '{\\"image\\": \\"path.jpg\\"}'.")
+    parser.add_argument("--payload-json", help="One inline JSON payload keyed by metadata/task.json inputs[].payload_key.")
+    parser.add_argument("--src", help="A file or a folder: one payload per file, .csv row or .jsonl line.")
+    parser.add_argument("--dst", help="With --src: the folder of predictions.jsonl, one line per input led by its source.")
     parser.add_argument("--pretty", action="store_true")
     args = parser.parse_args()
 
-    if not args.payload_json:
-        raise SystemExit("Provide --payload-json (see metadata/task.json for this bundle's input keys).")
-    payload = json.loads(args.payload_json)
-
-    predictions = ExportedModel(args.bundle_dir).predict(payload)
-    print(json.dumps(predictions, indent=2 if args.pretty else None, default=lambda value: value.tolist()))
+    bundle = Path(args.bundle_dir)
+    model = ExportedModel(bundle)
+    encode = lambda value: value.tolist()
+    if args.payload_json:
+        predictions = model.predict(json.loads(args.payload_json))
+        print(json.dumps(predictions, indent=2 if args.pretty else None, default=encode))
+        return 0
+    if not (args.src and args.dst):
+        raise SystemExit("Provide --payload-json, or --src and --dst.")
+    task = json.loads((bundle / "metadata" / "task.json").read_text(encoding="utf-8"))
+    keys = sorted({item["payload_key"] for item in task["inputs"]})
+    out = Path(args.dst)
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / "predictions.jsonl").open("w", encoding="utf-8") as handle:
+        for source, payload in payloads(Path(args.src).resolve(), keys):
+            handle.write(json.dumps({"source": source, **model.predict(payload)}, default=encode) + "\\n")
     return 0
 
 

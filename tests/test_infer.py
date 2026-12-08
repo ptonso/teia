@@ -131,6 +131,22 @@ def test_cli_resolves_src_from_cwd_into_the_default_dst_in_fp32(project, monkeyp
     assert len(_lines(runs["vision-cls"] / "infer" / "c1")) == 3
 
 
+def test_export_bundle_runs_a_src_like_infer(project, tmp_path):
+    import subprocess
+    import sys
+
+    from teia.core.runtime.engine import export_project
+
+    root, runs = project
+    bundle = Path(export_project(run_dir=runs["tabular-cls"], output_dir=tmp_path / "bundle")["result"])
+    src = root / "tc" / "test.csv"
+    subprocess.run([sys.executable, str(bundle / "runtime" / "run.py"), "--src", str(src), "--dst", str(tmp_path / "b")], check=True)
+    bundled = _lines(tmp_path / "b")
+    inferred = _lines(Path(infer_project(run_dir=runs["tabular-cls"], src=src, output_dir=tmp_path / "i")["infer_dir"]))
+    assert [line["source"] for line in bundled] == [line["source"] for line in inferred]
+    np.testing.assert_allclose([line["act"][0]["scores"] for line in bundled], [line["capture.cls.scores"] for line in inferred], atol=1e-5)
+
+
 def test_bare_files_sharing_a_stem_are_all_predicted(project, tmp_path):
     root, runs = project
     for sub in ("a", "b"):
