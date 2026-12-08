@@ -89,7 +89,7 @@ def grid_postprocess(activated: Mapping[str, Any], ctx: Mapping[str, Any]) -> li
 
     ``activated`` holds ``boxes [B, A, 4]`` fractional ``xyxy`` of the model frame and ``scores [B, A, C]``, plus ``angles [B, A, 1]``
     (``ctx["extra"] == "angle"``) or ``keypoints [B, A, K, D]`` fractional ``(x, y, ...)`` (``"keypoints"``). With ``"polygon"`` each
-    instance also carries its box rectangle as ``polys``. The frame is ``ori_shape`` when ``ctx`` has restore values, else ``image_hw``.
+    instance also carries its box rectangle as ``polys`` and as a ``masks [N, H, W]`` uint8 raster of the frame. The frame is ``ori_shape`` when ``ctx`` has restore values, else ``image_hw``.
     """
     conf, iou, max_det = float(ctx.get("conf", 0.001)), float(ctx.get("iou", 0.7)), int(ctx.get("max_det", 300))
     from_hw = tuple(ctx["image_hw"])
@@ -115,6 +115,10 @@ def grid_postprocess(activated: Mapping[str, Any], ctx: Mapping[str, Any]) -> li
         if extra == "polygon":
             lo, hi = corners[:, 0], corners[:, 1]
             atoms["polys"] = [np.array([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]], dtype=np.float32) / side for a, b in zip(lo, hi)]
+            masks = np.zeros((len(keep), shape[0], shape[1]), dtype=np.uint8)
+            for mask, (x0, y0), (x1, y1) in zip(masks, np.floor(lo).astype(int), np.ceil(hi).astype(int)):
+                mask[y0:y1, x0:x1] = 1
+            atoms["masks"] = masks
         out.append(atoms)
     return out
 

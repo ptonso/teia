@@ -18,8 +18,8 @@ class VisionInstSeg(TaskContract):
     batch = {
         **IMAGE,
         **DET_TARGETS,
-        "masks": Tensor("B *"),
+        "masks": Tensor("B *", target=True),
         "sem_masks": Tensor("B *"),
         "polys": Ragged("N * 2", index="batch_idx", target=True),
     }
-    capture = {**DET_CAPTURE, "det.polys": Ragged("N * 2", index="det.sample_idx")}
+    capture = {**DET_CAPTURE, "det.polys": Ragged("N * 2", index="det.sample_idx"), "det.masks": Ragged("N * *", index="det.sample_idx")}

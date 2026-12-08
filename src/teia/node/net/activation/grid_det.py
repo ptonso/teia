@@ -7,7 +7,7 @@ Source:
     year: 2016
 
 Description:
-  Turns a grid of detection candidates into boxes and class scores. Each cell proposes one box, scored by its objectness times its class probability. The kernel then keeps the confident candidates, suppresses overlaps, undoes the letterbox and emits fractional boxes, plus the angle, the keypoints or the box polygon of each instance.
+  Turns a grid of detection candidates into boxes and class scores. Each cell proposes one box, scored by its objectness times its class probability. The kernel then keeps the confident candidates, suppresses overlaps, undoes the letterbox and emits fractional boxes, plus the angle, the keypoints or the box polygon and box mask of each instance.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ class GridDetActivation(SquareFrameParams, BaseActivation):
 
     Args:
         extra: ``none`` for boxes, ``angle`` for rotated boxes (the raw fifth box value), ``keypoints`` for boxes with keypoints
-            (offsets from the box center in box sizes), ``polygon`` for boxes whose instance polygon is the box rectangle.
+            (offsets from the box center in box sizes), ``polygon`` for boxes whose instance polygon and mask are the box rectangle.
     """
 
     def __init__(self, extra: Literal["none", "angle", "keypoints", "polygon"] = "none") -> None:

@@ -13,4 +13,4 @@ head_cls: {in: feat.flat, out: {pred.cls: [num_classes, "${netmodule.input.grid}
 head_box: {in: feat.flat, out: {pred.box: [4, "${netmodule.input.grid}", "${netmodule.input.grid}"]}}
 loss: {in: [pred.obj, pred.cls, pred.box, batch.bboxes, batch.cls, batch.batch_idx], out: {loss.det: null}, weight: 1.0}
 act: {in: [pred.obj, pred.cls, pred.box], out: {act.boxes: null, act.scores: null}, extra: polygon}
-capture: {det.boxes: post.act.boxes, det.score: post.act.score, det.category: post.act.category, det.polys: post.act.polys}
+capture: {det.boxes: post.act.boxes, det.score: post.act.score, det.category: post.act.category, det.polys: post.act.polys, det.masks: post.act.masks}
