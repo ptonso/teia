@@ -115,7 +115,9 @@ class MultiCurveBundle(View):
             (line,) = ax.plot(curve.get("x", []), curve.get("y", []), label=_display_label(curve.get("label"), width=30, max_lines=3))
             if curve.get("y_std") is not None:
                 y, spread = np.asarray(curve["y"], dtype=float), np.asarray(curve["y_std"], dtype=float)
-                ax.fill_between(curve["x"], y - spread, y + spread, color=line.get_color(), alpha=0.2, linewidth=0)
+                low = np.maximum(y - spread, 0.0) if np.all(y >= 0.0) else (y - spread)
+                high = np.minimum(y + spread, 1.0) if np.all((y >= 0.0) & (y <= 1.0)) else (y + spread)
+                ax.fill_between(curve["x"], low, high, color=line.get_color(), alpha=0.2, linewidth=0)
         if self.baseline == "diagonal":
             ax.plot([0, 1], [0, 1], linestyle="--", color="gray")
         ax.set_xlabel(str(self.x_label))

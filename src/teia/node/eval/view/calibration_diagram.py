@@ -71,7 +71,8 @@ class CalibrationDiagram(View):
         *,
         mean_confidence: list[float],
         empirical_accuracy: list[float],
-        counts: list[int],
+        counts: list[float],
+        empirical_accuracy_std: list[float] | None = None,
     ) -> list[Path]:
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -79,9 +80,13 @@ class CalibrationDiagram(View):
 
         fig, ax = plt.subplots(figsize=self.figsize or (8, 5))
         ax.plot([0, 1], [0, 1], linestyle="--", color="gray")
-        ax.plot(mean_confidence, empirical_accuracy, marker="o")
+        if empirical_accuracy_std is not None and any(s > 0 for s in empirical_accuracy_std):
+            ax.errorbar(mean_confidence, empirical_accuracy, yerr=empirical_accuracy_std, marker="o", capsize=3)
+        else:
+            ax.plot(mean_confidence, empirical_accuracy, marker="o")
         for x_val, y_val, count in zip(mean_confidence, empirical_accuracy, counts, strict=False):
-            ax.text(x_val, y_val, str(count), fontsize=7)
+            count_str = str(int(round(float(count)))) if isinstance(count, (int, float)) else str(count)
+            ax.text(x_val, y_val, count_str, fontsize=7)
         ax.set_xlabel("Mean Confidence")
         ax.set_ylabel("Empirical Accuracy")
 

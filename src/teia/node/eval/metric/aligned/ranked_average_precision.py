@@ -151,7 +151,7 @@ class RankedAveragePrecision(Metric):
             "per_category": per_category,
             # Pre-shaped for MultiCurveBundle's `curves: list[{"label","x","y"}]` kwarg (first threshold).
             "pr_curves": [
-                {"label": f"{row['category']} (AP={row['average_precision']:.3f})", "x": row["recall"], "y": row["precision"]}
+                {"label": row["category"], "x": row["recall"], "y": row["precision"]}
                 for row in per_category
             ],
         }
@@ -210,7 +210,7 @@ class RankedAveragePrecision(Metric):
             class_rows[class_index]["average_precision"] = round(float(curve["average_precision"]), 6)
             class_rows[class_index]["roc_auc"] = round(float(curve["roc_auc"]), 6)
             if class_index in worst_class_indices:
-                curves.append({"label": f"{class_name} (AP={curve['average_precision']:.3f})", "x": curve["recall"], "y": curve["precision"]})
+                curves.append({"label": class_name, "x": recall_grid.tolist(), "y": interp_precision.tolist()})
         if curves:
             macro_precision /= max(len(resolved_classes), 1)
             curves.insert(0, {"label": "macro", "x": recall_grid.tolist(), "y": macro_precision.tolist()})
@@ -246,6 +246,7 @@ class RankedAveragePrecision(Metric):
         ]
         class_has_roc: list[float] = []
         roc_curves: list[dict[str, Any]] = []
+        fpr_grid = np.linspace(0.0, 1.0, 101)
         for index, class_name in enumerate(resolved_classes):
             class_rows[index]["average_precision"] = round(float(ap_values[index]), 6)
             if truth_array[:, index].max() != truth_array[:, index].min():
@@ -253,7 +254,9 @@ class RankedAveragePrecision(Metric):
                 class_rows[index]["roc_auc"] = round(float(roc_auc), 6)
                 class_has_roc.append(float(roc_auc))
                 fpr, tpr, _ = sklearn_metrics.roc_curve(truth_array[:, index], score_array[:, index])
-                roc_curves.append({"label": f"{class_name} (AUC={roc_auc:.3f})", "x": fpr.tolist(), "y": tpr.tolist()})
+                unique_fpr, unique_idx = np.unique(fpr, return_index=True)
+                interp_tpr = np.interp(fpr_grid, unique_fpr, tpr[unique_idx], left=0.0, right=1.0)
+                roc_curves.append({"label": class_name, "x": fpr_grid.tolist(), "y": interp_tpr.tolist()})
         if class_has_roc:
             metrics["macro_roc_auc"] = round(float(np.mean(class_has_roc)), 6)
         try:
@@ -288,7 +291,7 @@ class RankedAveragePrecision(Metric):
             macro_precision += interp_precision
             valid_curve_count += 1
             if index in worst_indices:
-                curves.append({"label": f"{class_name} (AP={ap_values[index]:.3f})", "x": recall.tolist(), "y": precision.tolist()})
+                curves.append({"label": class_name, "x": recall_grid.tolist(), "y": interp_precision.tolist()})
         if valid_curve_count:
             macro_precision /= valid_curve_count
             curves.insert(0, {"label": "macro", "x": recall_grid.tolist(), "y": macro_precision.tolist()})

@@ -73,7 +73,14 @@ class ThresholdCurve(View):
 
         fig, ax = plt.subplots(figsize=self.figsize or (8, 5))
         for one_series in series:
-            ax.plot(x, one_series.get("y", []), label=_display_label(one_series.get("label"), width=30, max_lines=3))
+            (line,) = ax.plot(x, one_series.get("y", []), label=_display_label(one_series.get("label"), width=30, max_lines=3))
+            if one_series.get("y_std") is not None:
+                import numpy as np
+
+                y_arr = np.asarray(one_series["y"], dtype=float)
+                sd_arr = np.asarray(one_series["y_std"], dtype=float)
+                if len(y_arr) == len(sd_arr) == len(x):
+                    ax.fill_between(x, y_arr - sd_arr, y_arr + sd_arr, color=line.get_color(), alpha=0.2, linewidth=0)
         ax.set_xlabel(str(self.x_label))
         ax.set_ylabel(str(self.y_label))
         if series:

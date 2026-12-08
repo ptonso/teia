@@ -70,8 +70,15 @@ class GroupedHistogram(View):
         dst = out_dir / self.filename
 
         fig, ax = plt.subplots(figsize=self.figsize or (8, 5))
-        for name, values in (groups or {}).items():
-            ax.hist(values, bins=self.bins, alpha=0.6, label=name)
+        for key, values in (groups or {}).items():
+            if key.endswith(("_std", "_values")) or not isinstance(values, (list, tuple)):
+                continue
+            pool_values = (groups or {}).get(f"{key}_values")
+            if isinstance(pool_values, list) and pool_values and all(isinstance(v, list) for v in pool_values):
+                flat = [float(x) for sub in pool_values for x in sub]
+            else:
+                flat = [float(x) for x in values]
+            ax.hist(flat, bins=self.bins, alpha=0.6, label=key)
         ax.set_xlabel(str(self.x_label))
         ax.set_ylabel(str(self.y_label))
         if groups:

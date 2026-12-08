@@ -45,12 +45,22 @@ class TrainingCurves(Metric):
         x_key = self.step_key if self.step_key in columns else next(iter(columns), None)
         x = columns.get(x_key) if x_key else None
         if x_key == "epoch" and "step" in columns:
-            x = _epoch_by_step(rows, epoch_key=x_key, step_key="step") or x
+            distinct_epochs = {v for v in (x or []) if not math.isnan(v)}
+            distinct_steps = {v for v in columns["step"] if not math.isnan(v)}
+            if len(distinct_epochs) <= 1 and len(distinct_steps) > 1:
+                x_key = "step"
+                x = columns["step"]
+            else:
+                x = _epoch_by_step(rows, epoch_key=x_key, step_key="step") or x
 
         loss_curves = [
-            _curve(name, x, values)
+            c
             for name, values in columns.items()
-            if name != x_key and any(hint in name.lower() for hint in _METRIC_HINTS) and not _is_lr(name)
+            if name != x_key
+            and not (x_key == "epoch" and name.endswith("_step") and f"{name[:-5]}_epoch" in columns)
+            and any(hint in name.lower() for hint in _METRIC_HINTS)
+            and not _is_lr(name)
+            and len((c := _curve(name, x, values))["x"]) >= (2 if x_key == "step" else 1)
         ]
         lr_curves = [_curve(name, x, values) for name, values in columns.items() if _is_lr(name)]
         return {
@@ -126,11 +136,11 @@ def _epoch_by_step(rows: list[dict[str, str]], *, epoch_key: str, step_key: str)
 
 
 def _curve(name: str, x: list[float] | None, values: list[float]) -> dict[str, Any]:
-    xs: list[float] = []
-    ys: list[float] = []
+    by_x: dict[float, float] = {}
     for index, value in enumerate(values):
         if isinstance(value, float) and math.isnan(value):
             continue
-        xs.append(float(x[index]) if x and index < len(x) and not math.isnan(x[index]) else float(index))
-        ys.append(float(value))
-    return {"label": name, "x": xs, "y": ys}
+        xv = float(x[index]) if x and index < len(x) and not math.isnan(x[index]) else float(index)
+        by_x[xv] = float(value)
+    xs = sorted(by_x)
+    return {"label": name, "x": xs, "y": [by_x[xv] for xv in xs]}
