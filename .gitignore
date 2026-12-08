@@ -61,3 +61,6 @@ release.sh
 .agents/skills/absorb-p2a
 .agents/skills/grab-a2p
 .agents/skills/promote-a2t
+# teia-managed skill links (absolute symlinks into the installed package; `teia init` recreates them)
+.claude/skills/teia
+.agents/skills/teia
