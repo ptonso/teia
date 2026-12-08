@@ -1,5 +1,6 @@
 import pytest
 import torch
+import torchvision.transforms.functional as F
 
 from teia.node.data.transform.normalize import Normalize
 
@@ -62,3 +63,9 @@ def test_literal_stats_are_rejected_when_the_data_derives_them():
         Normalize(stats="fit", mean=0.0, std=1.0)
     with pytest.raises(ValueError, match="stats"):
         Normalize(stats="sometimes")
+
+
+def test_imagenet_preset_is_bit_identical_to_torchvision():
+    batch = torch.arange(256, dtype=torch.uint8).reshape(1, 1, 16, 16).expand(2, 3, 16, 16)
+    tv = torch.stack([F.normalize(F.convert_image_dtype(x, torch.float32), mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]) for x in batch])
+    assert torch.equal(Normalize(pixel_norm="imagenet")(batch), tv)

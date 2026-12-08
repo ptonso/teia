@@ -8,6 +8,7 @@ Versioning rules: [specs/stability](specs/stability.md).
 
 - `group.yaml` lists `members` (was `replicas`) and adds `n_folds`, `data_root`, `folds` and `config_hash`. `replica_dirs` is replaced by `member_dirs` and `run_dirs` in `teia.core.runtime.group_descriptor`, and `write_group_descriptor` takes the member list. `reduce` takes `siblings=False` for the means alone, and a reduced result counts its members in `n_members` (was `n_runs`).
 - Rerunning `teia train` with the run name of an existing group resumes it (was a new `_2` group). `--from-run-dir <group>` continues the group member by member (was refused).
+- `Normalize` takes `divisor` (was `scale`) and divides by it, so the `pixel_norm` presets map uint8 images to [0, 1] bit-identically to torchvision's `x / 255`.
 - A stratified `split_frame` deals each stratum its share of test and val. Before, the stratified order put the whole test split in the first stratum.
 - `SqlRows` resolves splits through `_explicit_frame` and `_whole_frame` like the other frame readers.
 - `teia infer` reads every split of a training layout by default (was the test split) and writes `<run-dir>/infer/<src name>/` by default. `predictions.jsonl` lines carry `source` (and `split`) in place of `sample_id`. Writers run only with `--render`, into `render/` (was `dataset/`), and receive one value per input. `CsvWriter` names a prediction column by its atom path (`cls.label`, was `label`).

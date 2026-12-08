@@ -78,7 +78,7 @@ A transform's fit timing has exactly two shapes. Most fit once at `plan` stage f
 
 ### Pattern: Normalize
 
-`Normalize` (`transform/normalize.py`) is the one normalization transform: `(x - mean) / std` over a configured `axis`, with an optional `scale` applied first (`1/255` for uint8 images) and an optional `clip`. Its statistics come from one of three sources, which are the fit timings above plus fixed literals:
+`Normalize` (`transform/normalize.py`) is the one normalization transform: `(x - mean) / std` over a configured `axis`, with an optional `divisor` applied first (`255` for uint8 images, dividing as torchvision does) and an optional `clip`. Its statistics come from one of three sources, which are the fit timings above plus fixed literals:
 
 | `stats` | source | example |
 |---|---|---|
@@ -86,7 +86,7 @@ A transform's fit timing has exactly two shapes. Most fit once at `plan` stage f
 | `fit` | fitted once on the train split at `plan` | standardizing a numeric item field |
 | `running` | updated on every call while `training`, frozen otherwise | observation normalization in stream mode |
 
-`pixel_norm: imagenet | unit | signed` is a preset for image batches (`axis: 1`, `scale: 1/255`, the matching `mean` and `std`); the vision leaves `normalize_image.yaml` and `normalize_pixel_norm.yaml` set it. The leaf is `conf/node/data/transform/normalize.yaml`; image recipes set `stats: fixed` with their channel axis. State persists through `state()` and `load_state()` for `fit` and `running`, and `params()` bakes the current statistics for export.
+`pixel_norm: imagenet | unit | signed` is a preset for image batches (`axis: 1`, `divisor: 255`, the matching `mean` and `std`); the vision leaves `normalize_image.yaml` and `normalize_pixel_norm.yaml` set it. The leaf is `conf/node/data/transform/normalize.yaml`; image recipes set `stats: fixed` with their channel axis. State persists through `state()` and `load_state()` for `fit` and `running`, and `params()` bakes the current statistics for export.
 
 ### Pattern: stateful transform
 
