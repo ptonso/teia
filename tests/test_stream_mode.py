@@ -296,3 +296,12 @@ def test_an_engine_atom_that_is_not_captured_is_rejected():
 
     with pytest.raises(Exception, match="engine_atom"):
         Bad().check_net([], {"policy.action": "act.action"})
+
+
+def test_stream_mode_rejects_an_eval_phase_node():
+    with pytest.raises(ValueError, match="stream-mode graph runs no eval-phase node"):
+        TeiaDataModule(
+            env={"_target_": "_fake_engine.FakeEngine", "num_envs": 3, "length": 3, "out": {"item.obs": "obs"}},
+            norm={"_target_": "teia.node.data.transform.normalize.Normalize", "stats": "fixed", "mean": 0.0, "std": 1.0, "in": "item.obs", "out": "item.obs", "phase": "eval"},
+            s_obs=_collate("s_obs", "obs"),
+        ).setup()

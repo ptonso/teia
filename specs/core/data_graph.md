@@ -38,7 +38,7 @@ Scenario: swapping the label reader and box parser turns a YOLO dataset into a C
 
 `_target_` is usually injected by an `@alias` group default. Component kwargs are the keys outside the reserved envelope set `{_target_, in, out, phase, stage, weight, optimizer, detach, aux_in, …}`. The composed config is always flat.
 
-The kind (`read`, `engine`, `transform`, `join`, `reshape`, `collate`, `write`) is inferred from the component's ABC and never written as a wrapper key. `phase` is one of `source`, `preprocess`, `augment`, `target`, `collate`, `writer`, and `stage` one of `plan`, `item`, `stream`, `batch`. Both have per-kind defaults and are written only to override. `stream` is never a default, and a node opts in. The recipes below use a compact shorthand, and the canonical form is the flat envelope with the component bound at `@alias`.
+The kind (`read`, `engine`, `transform`, `join`, `reshape`, `collate`, `write`) is inferred from the component's ABC and never written as a wrapper key. `phase` is one of `source`, `preprocess`, `augment`, `eval`, `target`, `collate`, `writer`, and `stage` one of `plan`, `item`, `stream`, `batch`. Both have per-kind defaults and are written only to override. `stream` is never a default, and a node opts in. The recipes below use a compact shorthand, and the canonical form is the flat envelope with the component bound at `@alias`.
 
 ### Collate fan
 

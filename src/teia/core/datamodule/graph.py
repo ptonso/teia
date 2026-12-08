@@ -158,6 +158,10 @@ def parse_node(name: str, entry: Mapping[str, Any]) -> IoNodeRecord:
     in_key = list(in_roles.values()) if in_roles is not None else _normalize_keys(raw_in, name=name, which="in")
     if kind == "engine" and in_key:
         raise ValueError(f"data node '{name}': an engine is output-only and takes no `in`.")
+    if phase == "eval" and not set(out_key) <= set(in_key):
+        raise ValueError(f"data node '{name}': an eval-phase node must rewrite its keys in place (`out` within `in`), since the train path skips it.")
+    if phase == "eval" and stage != "item":
+        raise ValueError(f"data node '{name}': an eval-phase node runs at stage `item`, the only stage whose train path skips it; got {stage!r}.")
     raw_out = entry.get("out")
     signals = [str(v) for v in raw_out.values()] if kind == "engine" and isinstance(raw_out, Mapping) else None
     if kind == "engine" and signals is None:

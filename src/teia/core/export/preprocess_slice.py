@@ -82,9 +82,9 @@ def resolve_data_graph_chain(datamodule: Any, field: str) -> tuple[list[Preproce
             payload_key = key.split(".", 1)[1] if "." in key else key
             steps.reverse()
             return steps, payload_key, dict(_VALUE_PAYLOAD)
-        if rec.kind == "transform" and rec.phase != "preprocess":
+        if rec.kind == "transform" and rec.phase not in ("preprocess", "eval"):
             raise ValueError(
-                f"data node {current!r} has phase {rec.phase!r}; only preprocess-phase transforms may feed "
+                f"data node {current!r} has phase {rec.phase!r}; only preprocess- and eval-phase transforms may feed "
                 f"model input {field!r}."
             )
         node = nodes[current]

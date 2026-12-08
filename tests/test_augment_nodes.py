@@ -143,7 +143,7 @@ class ImageCollate(Collate):
 
 
 class AugmentGatingTest(unittest.TestCase):
-    def _dm(self, augment_target: str) -> TeiaDataModule:
+    def _dm(self, augment_target: str, phase: str = "augment") -> TeiaDataModule:
         return TeiaDataModule(
             batch_size=1,
             num_workers=0,
@@ -152,7 +152,7 @@ class AugmentGatingTest(unittest.TestCase):
                 "_target_": augment_target,
                 "in": "item.image",
                 "out": "item.image",
-                "phase": "augment",
+                "phase": phase,
                 "stage": "item",
             },
             stack={"_target_": f"{__name__}.ImageCollate", "in": "item.image", "out": "batch.image"},
@@ -165,6 +165,36 @@ class AugmentGatingTest(unittest.TestCase):
         train_ws = dm._item_workspace(seed, augment=True)
         eval_ws = dm._item_workspace(seed, augment=False)
         self.assertTrue(torch.equal(train_ws["item.image"], eval_ws["item.image"].flip(-1)))
+
+    def test_eval_phase_runs_off_train_only(self) -> None:
+        dm = self._dm(f"{__name__}.FlipEverything", phase="eval")
+        dm.setup()
+        seed = dm._seeds_for("train")[0]
+        train_ws = dm._item_workspace(seed, augment=True)
+        eval_ws = dm._item_workspace(seed, augment=False)
+        base_ws = dm._item_workspace(seed, augment=False, evaluate=False)
+        self.assertTrue(torch.equal(eval_ws["item.image"], train_ws["item.image"].flip(-1)))
+        self.assertTrue(torch.equal(base_ws["item.image"], train_ws["item.image"]))
+
+    def test_eval_phase_must_rewrite(self) -> None:
+        with self.assertRaisesRegex(ValueError, "rewrite its keys in place"):
+            TeiaDataModule(
+                batch_size=1,
+                num_workers=0,
+                rows={"_target_": f"{__name__}.ImageReader", "out": "item.image"},
+                aug={"_target_": f"{__name__}.FlipEverything", "in": "item.image", "out": "item.other", "phase": "eval"},
+                stack={"_target_": f"{__name__}.ImageCollate", "in": "item.image", "out": "batch.image"},
+            ).setup()
+
+    def test_eval_phase_must_run_at_item_stage(self) -> None:
+        with self.assertRaisesRegex(ValueError, "runs at stage `item`"):
+            TeiaDataModule(
+                batch_size=1,
+                num_workers=0,
+                rows={"_target_": f"{__name__}.ImageReader", "out": "item.image"},
+                stack={"_target_": f"{__name__}.ImageCollate", "in": "item.image", "out": "batch.image"},
+                aug={"_target_": f"{__name__}.FlipEverything", "in": "batch.image", "out": "batch.image", "phase": "eval", "stage": "batch"},
+            ).setup()
 
     def test_sibling_provider_injected_on_train(self) -> None:
         dm = self._dm(f"{__name__}.SiblingProbe")

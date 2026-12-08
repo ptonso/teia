@@ -19,7 +19,7 @@ Scenario: a class-directory reader yields one item per file, a resize-and-normal
 - **data node**: one atomic component in the data graph.
 - **workspace**: the io key namespaces. `stream.*` (indexed streams), `item.*` (per-sample values), `batch.*` (assembled fields), `ctx.*` (externally bound, no graph producer). Predictions re-enter as `pred.*` and `act.*` for writers.
 - **key**: the per-item identity a reader assigns (filename stem, row id, timestamp, index), used by joins and provenance.
-- **phase**: the execution slot of a node: `source`, `preprocess`, `augment`, `target`, `collate`, `writer`. Phases let the engine slice the graph for export and inference.
+- **phase**: the execution slot of a node: `source`, `preprocess`, `augment`, `eval`, `target`, `collate`, `writer`. Phases let the engine slice the graph for export and inference.
 - **stage**: where a node runs: `plan` (once, at setup), `item` (per-sample, in workers), `stream` (live, unbounded, co-equal with `item`), `batch` (per-batch, on transfer).
 - **engine**: the output-only source of a stream-mode datamodule, owning a live simulator and stepped with actions by the runner.
 - **boundary**: the structural per-environment mask an engine returns for environments whose episode ended at this step. It is never a named field.
@@ -41,7 +41,7 @@ Every data node is constructed from flat kwargs. `in_key`, `out_key`, `phase` an
 
 ### Phases
 
-`source` (readers and engines), `preprocess` (deterministic eval transforms: decode, resize, normalize, mel, tokenize), `augment` (train-only, stochastic), `target` (label parse, join, class from path), `collate`, `writer`. Export extracts the `preprocess` subgraph, inference drops `target` and `augment`, and `augment` is train-only. An `augment` transform is an in-place rewrite (`out_key` ⊆ `in_key`), so skipping it leaves the deterministic value in place.
+`source` (readers and engines), `preprocess` (deterministic eval transforms: decode, resize, normalize, mel, tokenize), `augment` (train-only, stochastic), `eval` (deterministic, skipped on the train path, an in-place rewrite like `augment` at stage `item`, and refused in stream mode: an eval resize the train augments replace), `target` (label parse, join, class from path), `collate`, `writer`. Export extracts the `preprocess` subgraph, inference drops `target` and `augment`, and `augment` is train-only. An `augment` transform is an in-place rewrite (`out_key` ⊆ `in_key`), so skipping it leaves the deterministic value in place.
 
 ### Reader
 

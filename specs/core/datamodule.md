@@ -33,6 +33,7 @@ Walk-through: `setup` runs `plan` nodes once (indices, splits, fitting stateful 
 - `reader`, `join` and `target`/`source` parses → raw `item.*` (read and parse only, deterministic, sources resolve under `data_root`).
 - `preprocess` transforms: deterministic item transforms.
 - `augment` transforms: stochastic and train-only.
+- `eval` transforms: deterministic in-place rewrites at stage `item` that run off the train path only (eval, test, predict and export), for a step the train augments replace. A stream-mode graph refuses them.
 - `collate`: `item.* → batch.*`, then `batch`-stage transforms.
 - `writer`: inference-only, reading `capture.*` and `meta.*` ([infer](infer.md)).
 

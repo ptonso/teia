@@ -165,6 +165,8 @@ class TeiaDataModule(LightningDataModule):
         self._readers = [r for r in self._records if r.kind == "read"]
         if self._live and self._readers:
             raise ValueError("a stream-mode graph has an engine as its source and declares no reader.")
+        if self._live and any(r.phase == "eval" for r in self._records):
+            raise ValueError("a stream-mode graph runs no eval-phase node; use a preprocess node or an augment node.")
         if not self._live and not self._readers:
             raise ValueError("data graph declares no reader; at least one `read` node is required.")
         joins = [r for r in self._records if r.kind == "join"]
@@ -450,13 +452,15 @@ class TeiaDataModule(LightningDataModule):
             return node(**{role: workspace[key] for role, key in rec.in_roles.items()})
         return node(*[workspace[k] for k in rec.in_key])
 
-    def _item_workspace(self, seed: dict[str, Any], *, augment: bool = True) -> dict[str, Any]:
+    def _item_workspace(self, seed: dict[str, Any], *, augment: bool = True, evaluate: bool | None = None) -> dict[str, Any]:
         """Run the toposorted item subgraph. ``augment=False`` skips the stochastic ``augment``-phase
         nodes; since those are in-place rewrites, their downstream consumers (raster/collate) then read
-        the deterministic letterbox values — the eval/report/export slice."""
+        the deterministic letterbox values — the eval/report/export slice. ``evaluate`` (default
+        ``not augment``) runs the ``eval``-phase nodes, which the train path skips."""
+        evaluate = not augment if evaluate is None else evaluate
         workspace: dict[str, Any] = dict(seed)
         for rec in self._item_records:
-            if rec.phase == "augment" and not augment:
+            if (rec.phase == "augment" and not augment) or (rec.phase == "eval" and not evaluate):
                 continue
             _assign(workspace, rec.out_key, self._call(rec, workspace))
         return workspace
@@ -467,9 +471,9 @@ class TeiaDataModule(LightningDataModule):
         return self._item_workspace(seed, augment=False)
 
     def _sibling_workspace(self, split: str, index: int) -> dict[str, Any]:
-        """Cross-sample augment provider: the deterministic core workspace of sibling ``index`` in ``split``
-        (no augments → no recursion). Injected onto ``needs_siblings`` augment nodes on the train path."""
-        return self._core_workspace(self._seeds_for(split)[index])
+        """Cross-sample augment provider: the deterministic train base of sibling ``index`` in ``split``
+        (no augments → no recursion, no ``eval`` nodes). Injected onto ``needs_siblings`` augment nodes on the train path."""
+        return self._item_workspace(self._seeds_for(split)[index], augment=False, evaluate=False)
 
     def _bind_siblings(self, split: str | None) -> None:
         """Expose (or clear) the sibling provider on augment nodes that declare ``needs_siblings``."""
@@ -486,7 +490,7 @@ class TeiaDataModule(LightningDataModule):
         for rec in self._item_records:
             if rec.name == stop_name:
                 break
-            if rec.phase == "augment":
+            if rec.phase in ("augment", "eval"):
                 continue
             if all(k in workspace for k in rec.in_key):
                 _assign(workspace, rec.out_key, self._call(rec, workspace))

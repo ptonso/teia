@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from math import prod
 from typing import Any, Callable, ClassVar, Literal, Protocol, get_args
 
-Phase = Literal["source", "preprocess", "augment", "target", "collate", "writer"]
+Phase = Literal["source", "preprocess", "augment", "eval", "target", "collate", "writer"]
 Stage = Literal["plan", "item", "stream", "batch"]
 Kind = Literal["read", "engine", "command", "transform", "join", "reshape", "collate", "write"]
 
