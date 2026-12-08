@@ -7,7 +7,8 @@ python prepare/shapes.py data/vision-det --format det
 teia train \
   task=vision-det \
   project=demo \
-  experiment=vision-det \
+  experiment=linear-probe \
+  run_name=vision-det \
   epochs=${EPOCHS:-30} \
   data_root=data/vision-det \
   "$@"

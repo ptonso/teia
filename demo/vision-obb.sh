@@ -7,7 +7,8 @@ python prepare/shapes.py data/vision-obb --format obb
 teia train \
   task=vision-obb \
   project=demo \
-  experiment=vision-obb \
+  experiment=linear-probe \
+  run_name=vision-obb \
   epochs=${EPOCHS:-30} \
   data_root=data/vision-obb \
   "$@"

@@ -7,7 +7,8 @@ python prepare/audio_cls.py data/audio-multi-cls --multi-label
 teia train \
   task=audio-multi-cls \
   project=demo \
-  experiment=audio-multi-cls \
+  experiment=linear-probe \
+  run_name=audio-multi-cls \
   epochs=${EPOCHS:-20} \
   data_root=data/audio-multi-cls \
   "$@"

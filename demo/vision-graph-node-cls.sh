@@ -7,7 +7,8 @@ python prepare/vision_graph_node_cls.py data/vision-graph-node-cls
 teia train \
   task=vision-graph-node-cls \
   project=demo \
-  experiment=vision-graph-node-cls \
+  experiment=linear-probe \
+  run_name=vision-graph-node-cls \
   epochs=${EPOCHS:-20} \
   data_root=data/vision-graph-node-cls \
   "$@"

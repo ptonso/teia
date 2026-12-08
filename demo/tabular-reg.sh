@@ -7,7 +7,8 @@ python prepare/tabular_reg.py data/tabular-reg
 teia train \
   task=tabular-reg \
   project=demo \
-  experiment=tabular-reg \
+  experiment=linear-probe \
+  run_name=tabular-reg \
   epochs=${EPOCHS:-100} \
   data_root=data/tabular-reg \
   "$@"

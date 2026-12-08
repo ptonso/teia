@@ -7,7 +7,8 @@ python prepare/tabular_forecast.py data/tabular-forecast
 teia train \
   task=tabular-forecast \
   project=demo \
-  experiment=tabular-forecast \
+  experiment=linear-probe \
+  run_name=tabular-forecast \
   epochs=${EPOCHS:-100} \
   data_root=data/tabular-forecast \
   "$@"

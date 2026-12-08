@@ -7,7 +7,8 @@ python prepare/graph_node_cls.py data/graph-node-cls
 teia train \
   task=graph-node-cls \
   project=demo \
-  experiment=graph-node-cls \
+  experiment=linear-probe \
+  run_name=graph-node-cls \
   epochs=${EPOCHS:-20} \
   data_root=data/graph-node-cls \
   "$@"

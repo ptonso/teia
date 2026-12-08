@@ -7,7 +7,8 @@ python prepare/tabular_cls.py data/tabular-cls
 teia train \
   task=tabular-cls \
   project=demo \
-  experiment=tabular-cls \
+  experiment=linear-probe \
+  run_name=tabular-cls \
   epochs=${EPOCHS:-20} \
   data_root=data/tabular-cls \
   "$@"

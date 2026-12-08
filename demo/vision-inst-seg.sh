@@ -7,7 +7,8 @@ python prepare/shapes.py data/vision-inst-seg --format seg
 teia train \
   task=vision-inst-seg \
   project=demo \
-  experiment=vision-inst-seg \
+  experiment=linear-probe \
+  run_name=vision-inst-seg \
   epochs=${EPOCHS:-30} \
   data_root=data/vision-inst-seg \
   "$@"

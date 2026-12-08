@@ -7,7 +7,8 @@ python prepare/shapes.py data/vision-pose --format pose
 teia train \
   task=vision-pose \
   project=demo \
-  experiment=vision-pose \
+  experiment=linear-probe \
+  run_name=vision-pose \
   epochs=${EPOCHS:-30} \
   data_root=data/vision-pose \
   "$@"

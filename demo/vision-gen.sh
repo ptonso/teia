@@ -7,7 +7,8 @@ python prepare/vision_cls.py data/vision-gen
 teia train \
   task=vision-gen \
   project=demo \
-  experiment=vision-gen \
+  experiment=linear-probe \
+  run_name=vision-gen \
   epochs=${EPOCHS:-50} \
   data_root=data/vision-gen \
   "$@"

@@ -7,7 +7,8 @@ python prepare/audio_cls.py data/audio
 teia train \
   task=audio-wave-cls \
   project=demo \
-  experiment=audio-wave-cls \
+  experiment=linear-probe \
+  run_name=audio-wave-cls \
   epochs=${EPOCHS:-20} \
   data_root=data/audio \
   "$@"
