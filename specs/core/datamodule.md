@@ -53,7 +53,17 @@ on_after_batch_transfer   batch nodes: GPU transforms + float conversion → the
 
 ### Folds
 
-A reader with `supports_folds` serves `split_controls.n_folds` above 1. The test rows are carved first, from the whole source or from the explicit `test` file, and are the same for every fold. The pool is the rest of the source, or the union of the explicit `train` and `val` files. Fold `fold` of `n_folds` is the val split and the other folds are the train split, so `val_frac` is unused. Rows are shuffled with `split_controls.seed` and dealt round-robin stratum after stratum (`stratify_by`), the deal continuing where the previous stratum stopped, so the folds are disjoint, cover the pool, keep the stratum proportions and differ in size by at most one row. `split_controls.fold` MUST be an integer in `[0, n_folds)` when `n_folds` is above 1. The frame readers fill `seed`, `n_folds` and `fold` from `runtime.split_seed`, `runtime.n_folds` and `runtime.fold` ([runtime](runtime.md#cross-validated-runs)). A reader whose splits come from the data layout keeps `supports_folds` false.
+Splits may come from a folds table instead of the layout. The top-level `folds` names a CSV (relative to `data_root`, or absolute) whose first column is `key` and whose other columns are either one `split` column, for one run, or `fold_0 ... fold_<K-1>`, one per fold of a group ([runtime](runtime.md#cross-validated-runs)). A cell is `train`, `val`, `test`, or empty for an item that split leaves out. The project's prep writes the table, because a split depends on the data (groups, near-duplicates, strata); teia never derives, changes or checks one. With a table, `data_root` is the pool: the readers read it whole and the datamodule keeps the items whose row names the split, in column `fold_<runtime.fold>` (or `split`). Nothing is copied or linked, and one pool serves any number of tables.
+
+```csv
+key,fold_0,fold_1,fold_2
+ACM-109_Bottom_jpg.rf.2b36,test,train,val
+ACM-110_Top_jpg.rf.91aa,train,test,train
+```
+
+- **Pool.** `Reader.iter_pool()` yields every labelled item of the root ([base/data/nodes](../base/data/nodes.md)). By default it is the union of the reader's `train`, `val` and `test`, so a layout with split folders is a pool as it is and its own split is ignored. The files reader also reads a root with no split folder, and the row readers number rows across their split files in `train`, `val`, `test` order. An item key appearing twice in a pool raises.
+- **Matching.** A row matches the items whose `Reader.split_key(key, raw)` equals its `key`. By default that is the item key, the identity joins already use: the file stem for image, audio and files readers, so an image and its label share one row; the `file_name` for coco; the `id_col` value or the row number for rows. A reader whose items are finer than the split unit (the boxes of a photo) returns the unit, so its items stay together.
+- **Checks.** The table must hold the columns above, unique keys and only those values. A key no reader holds raises. A table of `fold_*` columns needs `runtime.fold`, and a `split` table refuses it.
 
 Map sourcing iterates indexed streams and joins by key. Stream mode replaces the reader and the dataloader with an engine and a runner, and keeps the item, reshape and collate nodes.
 
@@ -122,8 +132,8 @@ All post-transfer preparation routes through one datamodule helper, so GPU trans
 - Core owns `TeiaDataModule` and the stage runners, and concrete data nodes live in `teia.node.data.*`. No modality-specific datamodule subclass MAY be introduced, and live collection is no exception.
 - The executor MUST NOT hold a task string or branch on one.
 - The graph MUST be validated at build (topological sort, missing producer, cycle, duplicate key, phase monotonicity, structural type at the collate seam) so failures are config errors, not runtime crashes.
-- No stateful transform MAY fit on a split other than train. Fitted state is persisted and reloaded, never re-fit. Under folds the train split is the fold's train rows, so the fit is per fold.
-- The test split MUST be identical for every fold of one `split_seed`, and a stratified split MUST give each stratum its share of every split.
+- No stateful transform MAY fit on a split other than train. Fitted state is persisted and reloaded, never re-fit. Under folds the train split is the fold's train split, so the fit is per fold.
+- A stratified split MUST give each stratum its share of every split.
 - All post-transfer batch preparation MUST go through the datamodule-owned helper.
 - Stream mode MUST use `num_workers=0`, and vectorization of a live source is internal to the engine.
 - In stream mode core MUST NOT write, read or default any `item.*` or `batch.*` name of its own. The only keys the runner writes are the contract's `feedback` names, the `item.next_<K>` successors and the configured `episode_id` key; the only keys it reads are the configured `boundary`, `valid` and `episode_sums` items.

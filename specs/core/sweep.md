@@ -6,7 +6,7 @@ Related: **Read first** [cli](cli.md), [config](config.md), [runtime](runtime.md
 
 `teia sweep` searches hyperparameters by running the train stage once per trial and scoring each trial on a logged validation series. Its input is the language of `teia train`: every override that is a Hydra sweep expression becomes a search dimension, and every other override is the baseline shared by all trials.
 
-Walk-through: the overrides are parsed with Hydra's override parser and split into the baseline and the dimensions. The baseline is composed once to read the `sweep` keys. Each trial applies one assignment of the dimensions on top of the baseline, runs the train stage (a group when `runtime.n_runs` or `runtime.n_folds` is above 1) with the post-train test, report and export skipped, and records its score. The best trial's overrides are printed, ready to paste into `teia train`.
+Walk-through: the overrides are parsed with Hydra's override parser and split into the baseline and the dimensions. The baseline is composed once to read the `sweep` keys. Each trial applies one assignment of the dimensions on top of the baseline, runs the train stage (a group when `runtime.n_runs` is above 1 or `folds` holds `fold_*` columns) with the post-train test, report and export skipped, and records its score. The best trial's overrides are printed, ready to paste into `teia train`.
 
 Scenario: `teia sweep task=vision-cls data_root=/ds runtime.n_runs=3 sweep.objective=val/loss sweep.mode=min sweep.n_trials=20 'optim.lr=tag(log,interval(1e-5,1e-2))' netmodule.depth=2,4,6` samples 20 trials of a learning rate and a depth, trains each 3 times, and scores each by the mean over replicas of the lowest `val/loss`.
 
@@ -56,7 +56,7 @@ When every dimension is discrete, the trials are the full product in dimension o
 
 ### Trial execution
 
-Trial `k` runs with the baseline plus its overrides, `skip_post_test`, `skip_report` and `skip_export` set, under `<sweep_dir>/trial_<k>`. With `runtime.n_runs` or `runtime.n_folds` above 1 (baseline or dimension) the trial is a group, otherwise a single run. A fold run scores on its own val fold. A trial that raises stops the sweep.
+Trial `k` runs with the baseline plus its overrides, `skip_post_test`, `skip_report` and `skip_export` set, under `<sweep_dir>/trial_<k>`. With `runtime.n_runs` above 1 or a `folds` table of `fold_*` columns (baseline or dimension) the trial is a group, otherwise a single run. A fold run scores on its own val split. A trial that raises stops the sweep.
 
 ### Sweep descriptor
 

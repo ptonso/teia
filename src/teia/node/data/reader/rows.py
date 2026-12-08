@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Iterable
 
 from teia.base.data import Reader
 from teia.base.schema import SchemaError, Record
-from teia.node.data._frame import fold_split, load_manifest, n_folds_of, resolve_root, split_frame, to_python
+from teia.node.data._frame import load_manifest, resolve_root, split_frame, to_python
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -27,7 +27,6 @@ class FrameRows(Reader):
     """Row-reader base: read a columnar container → one ``Record`` item per row. See module summary."""
 
     default_extensions: tuple[str, ...] = (".csv",)
-    supports_folds = True
 
     def __init__(
         self,
@@ -90,12 +89,6 @@ class FrameRows(Reader):
         return self.read_source(self._resolve_path(source))
 
     def _load_frame(self, split: str) -> "pd.DataFrame":
-        import pandas as pd
-
-        if split in ("train", "val") and n_folds_of(self.split_controls) > 1:
-            parts = [part for part in (self._explicit_frame("train"), self._explicit_frame("val")) if part is not None]
-            if parts:
-                return fold_split(pd.concat(parts, ignore_index=True), split, self.split_controls)
         explicit = self._explicit_frame(split)
         if explicit is not None:
             return explicit
@@ -109,6 +102,16 @@ class FrameRows(Reader):
     def iter_split(self, split: str) -> Iterable[tuple[Any, Record]]:
         manifest = self._manifest()
         yield from self._records(self.frame(split), split, manifest, set(self.targets_override or manifest.targets or []))
+
+    def iter_pool(self) -> Iterable[tuple[Any, Record]]:
+        """Every row: the explicit split files in train, val, test order, or the whole source, keyed by ``id_col``
+        or by the row number in that order."""
+        import pandas as pd
+
+        manifest = self._manifest()
+        parts = [part for part in (self._explicit_frame(split) for split in ("train", "val", "test")) if part is not None]
+        frame = pd.concat(parts, ignore_index=True) if parts else self._whole_frame("pool").reset_index(drop=True)
+        yield from self._records(frame, "pool", manifest, set(self.targets_override or manifest.targets or []))
 
     def has_layout(self) -> bool:
         """A manifest, or a ``<split>`` file by convention, makes the root a training layout."""

@@ -46,7 +46,7 @@ def test_group_eval_runs_metrics_per_replica_and_views_once_over_the_reduction(t
     for i, scores in enumerate([[0.0, 2.0], [2.0, 4.0], [4.0, 6.0]]):
         (tmp_path / f"rep_{i}").mkdir()
         _replica(tmp_path / f"rep_{i}", scores)
-    write_group_descriptor(tmp_path, n_runs=3, base_seed=0, status="ok")
+    write_group_descriptor(tmp_path, members=["rep_0", "rep_1", "rep_2"], status="ok")
     StdAwareView.written.clear()
     run_group_eval(tmp_path, graph=GRAPH, split="test")
     assert StdAwareView.written == [{"value": pytest.approx(3.0), "value_std": pytest.approx(2.0)}]
@@ -55,7 +55,7 @@ def test_group_eval_runs_metrics_per_replica_and_views_once_over_the_reduction(t
 def test_member_dirs_requires_a_group_and_its_members(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="not a group"):
         member_dirs(tmp_path)
-    write_group_descriptor(tmp_path, n_runs=2, base_seed=0, status="ok")
+    write_group_descriptor(tmp_path, members=["rep_0", "rep_1"], status="ok")
     with pytest.raises(FileNotFoundError, match="rep_0"):
         member_dirs(tmp_path)
 
@@ -88,46 +88,34 @@ def test_teia_eval_on_a_group_dir_writes_the_aggregate_into_the_group(tmp_path: 
         (rep / "config").mkdir(parents=True)
         (rep / "config" / "composed.yaml").write_text(yaml.safe_dump({"evalmodule": GRAPH}))
         _replica(rep, scores)
-    write_group_descriptor(tmp_path, n_runs=2, base_seed=0, status="ok")
+    write_group_descriptor(tmp_path, members=["rep_0", "rep_1"], status="ok")
     StdAwareView.written.clear()
     rc = teia_eval_run(Namespace(experiment=None, run_dirs=[str(tmp_path)], split="test", output_dir=None, compare_path=None))
     assert rc == 0
     assert StdAwareView.written == [{"value": pytest.approx(2.0), "value_std": pytest.approx(2**0.5)}]
 
 
-def test_nested_group_eval_reduces_replicas_inside_each_fold_then_folds(tmp_path: Path) -> None:
+def test_nested_group_eval_writes_each_fold_over_its_replicas_then_the_folds(tmp_path: Path) -> None:
     scores = {"fold_0": [[0.0, 2.0], [2.0, 4.0]], "fold_1": [[4.0, 6.0], [6.0, 8.0]]}
     for fold, replicas in scores.items():
         for i, values in enumerate(replicas):
             (tmp_path / fold / f"rep_{i}").mkdir(parents=True)
             _replica(tmp_path / fold / f"rep_{i}", values)
-        write_group_descriptor(tmp_path / fold, n_runs=2, base_seed=0, status="ok", n_folds=2, fold=int(fold[-1]))
-    write_group_descriptor(tmp_path, n_runs=2, base_seed=0, status="ok", n_folds=2)
+        write_group_descriptor(tmp_path / fold, members=["rep_0", "rep_1"], status="ok", fold=int(fold[-1]))
+    write_group_descriptor(tmp_path, members=["fold_0", "fold_1"], status="ok", n_folds=2)
     assert [d.name for d in member_dirs(tmp_path)] == ["fold_0", "fold_1"]
     assert [d.name for d in run_dirs(tmp_path)] == ["rep_0", "rep_1", "rep_0", "rep_1"]
     StdAwareView.written.clear()
     run_group_eval(tmp_path, graph=GRAPH, split="test")
     fold_means = [2.0, 6.0]
-    assert StdAwareView.written == [{"value": pytest.approx(4.0), "value_std": pytest.approx(float(np.std(fold_means, ddof=1)))}]
+    per_fold = [{"value": pytest.approx(mean), "value_std": pytest.approx(2**0.5)} for mean in fold_means]
+    pooled = {"value": pytest.approx(4.0), "value_std": pytest.approx(2**0.5)}
+    assert StdAwareView.written == [*per_fold, {"value": pytest.approx(4.0), "value_std": pytest.approx(float(np.std(fold_means, ddof=1)))}, pooled]
 
 
-@pytest.mark.parametrize("bad", [0, -1, 1.5, True, "3", None])
-def test_n_folds_validation_rejects_non_positive_integers(bad: Any) -> None:
-    with pytest.raises(ValueError, match="n_folds"):
-        validate_folds({"runtime": {"n_folds": bad}})
-
-
-@pytest.mark.parametrize("fold", [-1, 3, 1.0, True])
-def test_fold_validation_requires_an_index_inside_n_folds(fold: Any) -> None:
+@pytest.mark.parametrize("fold", [-1, 1.0, True, "2"])
+def test_fold_validation_requires_a_fold_index(fold: Any) -> None:
     with pytest.raises(ValueError, match="runtime.fold"):
-        validate_folds({"runtime": {"n_folds": 3, "fold": fold}})
-    validate_folds({"runtime": {"n_folds": 3, "fold": 2}})
+        validate_folds({"runtime": {"fold": fold}})
+    validate_folds({"runtime": {"fold": 2}})
     validate_folds({"runtime": {}})
-
-
-def test_fold_validation_rejects_readers_with_layout_fixed_splits() -> None:
-    folder = {"datamodule": {"rows": {"_target_": "teia.node.data.reader.image_folder.ImageFolderReader"}}}
-    validate_folds({"runtime": {"n_folds": 1}, **folder})
-    with pytest.raises(ValueError, match="layout-fixed"):
-        validate_folds({"runtime": {"n_folds": 3}, **folder})
-    validate_folds({"runtime": {"n_folds": 3}, "datamodule": {"rows": {"_target_": "teia.node.data.reader.csv.CsvRows"}}})

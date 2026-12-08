@@ -109,12 +109,22 @@ teia train --from-run-dir runs/proj/exp/head-warmup --from-run-weights best netm
 The path is `runs/<project>/<experiment>/<run>/`, set by `project=`, `experiment=` and `run_name=`. Use the study for `project`, one hypothesis for `experiment`, and the varied factor plus pinned controls for the run name. Seeds and folds never go in a name.
 
 ```bash
-teia train task=tabular-cls data_root=data/study \
+teia train task=tabular-cls data_root=data/study folds=folds.csv \
   project=metabric experiment=aug-vs-none run_name=aug-on_lr1e-3 \
-  optim.lr=1e-3 runtime.n_folds=5 runtime.n_runs=3
+  optim.lr=1e-3 runtime.n_runs=3
 ```
 
-`runtime.n_runs=3` trains three seeds, and `runtime.n_folds=5` trains one run per cross-validation fold. Together they write `fold_<i>/rep_<j>` under the run directory, with `group.yaml`, `eval/summary.yaml` as the mean over folds (`*_std` is the std across folds) and every member a complete run that `teia test` and `teia infer` accept. The test rows stay fixed across folds. Folds need a reader that derives its splits, such as the tabular readers, and `runtime.split_seed` draws the partition.
+`runtime.n_runs=3` trains three seeds. Folds come from a table your own prep script writes once, `folds.csv`, whose first column `key` names an item of the pool at `data_root` and whose columns `fold_0 ... fold_<K-1>` say its split in each fold (`train`, `val`, `test`, or empty to leave it out):
+
+```csv
+key,fold_0,fold_1,fold_2
+patient-001,test,train,val
+patient-002,train,test,train
+```
+
+The key is the reader's item key: the file stem for image and audio trees (an image and its label share one row), `file_name` for coco, the `id_col` value or the row number for rows. Nothing is copied: the reader reads the whole pool, ignoring its split folders, and each fold keeps the items its column names. `folds` is relative to `data_root`, or absolute, and a table with one `split` column sets the splits of a single run the same way.
+
+Folds and replicas write `fold_<k>/rep_<j>` under the run directory, with `group.yaml`, and every member is a complete run that `teia test` and `teia infer` accept. The group's `eval/` is the whole experiment, with `eval/summary.yaml` as the mean over folds (`*_std` is the std across folds). Each `fold_<k>/eval/` is that fold over its replicas, `eval/folds/` compares the folds side by side, and `eval/pooled/` scores every fold's test predictions together, once per replica. `runtime.fold=2` trains only fold 2 into the same group, rerunning the same command resumes a group (finished runs are kept, and a larger `runtime.n_runs` adds replicas), and `teia infer --run-dir <group> --split test` predicts every held-out fold.
 
 ---
 

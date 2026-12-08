@@ -35,7 +35,7 @@ from teia.core.runtime.determinism import (
     configure_torch_determinism,
     raise_enriched_determinism_error,
 )
-from teia.core.runtime.group import train_group
+from teia.core.runtime.group import continue_group, train_group
 from teia.core.runtime.layout import RuntimeLayout, resolve_runtime_layout
 from teia.core.runtime.memory import (
     BYTES_PER_GB,
@@ -45,7 +45,7 @@ from teia.core.runtime.memory import (
     resolve_ram_guard_bytes,
 )
 from teia.core.runtime.validate import validate_composed_config
-from teia.core.utils import read_yaml
+from teia.core.utils import read_yaml, write_yaml
 
 HYDRA_AVAILABLE = importlib.util.find_spec("hydra") is not None
 
@@ -1127,6 +1127,77 @@ class RuntimeValidationTests(unittest.TestCase):
             self.assertEqual(seeds, [7, 8, 9])
             for i in range(3):
                 self.assertIn(f"runtime.seed={7 + i}", read_yaml(group_dir / f"rep_{i}" / "config" / "overrides.yaml")["overrides"])
+
+    def _train_group(self, root: Path, *extra: str, run_name: str = "cv") -> Path:
+        return train_group(
+            project_dir=root,
+            config_dir=None,
+            overrides=["datamodule=custom", "netmodule=custom", "evalmodule=custom", "data_root=data", "folds=folds.csv", *extra],
+            run_name=run_name,
+            checkpoint=None,
+            skip_post_test=True,
+            skip_report=True,
+            skip_export=True,
+        )
+
+    def _fold_project(self, root: Path, n_folds: int) -> None:
+        self._write_snapshot_test_project(root, token="x")
+        header = ",".join(["key", *(f"fold_{k}" for k in range(n_folds))])
+        (root / "data" / "folds.csv").write_text(f"{header}\na{',test' * n_folds}\n")
+
+    def test_train_group_trains_each_fold_of_a_folds_table(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._fold_project(root, 3)
+            group_dir = self._train_group(root)
+
+            self.assertEqual(sorted(path.name for path in group_dir.iterdir()), ["fold_0", "fold_1", "fold_2", "group.yaml"])
+            descriptor = read_yaml(group_dir / "group.yaml")
+            self.assertEqual((descriptor["status"], descriptor["n_folds"], descriptor["members"]), ("ok", 3, ["fold_0", "fold_1", "fold_2"]))
+            for k in range(3):
+                run = read_yaml(group_dir / f"fold_{k}" / "rep_0" / "artifacts" / "run.yaml")
+                self.assertEqual((run["fold"], run["data_root"], run["folds"]), (k, "data", "folds.csv"))
+                self.assertEqual(len(run["folds_hash"]), 12)
+
+    def test_train_group_trains_one_fold_then_resumes_and_grows_replicas(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._fold_project(root, 2)
+            group_dir = self._train_group(root, "runtime.fold=1")
+            self.assertEqual(sorted(p.name for p in group_dir.glob("fold_*/rep_*")), ["rep_0"])
+            self.assertEqual(read_yaml(group_dir / "group.yaml")["status"], "incomplete")
+            (group_dir / "fold_1" / "rep_0" / "kept.txt").write_text("")
+
+            self._train_group(root, "runtime.n_runs=2")
+            self.assertEqual(sorted(p.relative_to(group_dir).as_posix() for p in group_dir.glob("fold_*/rep_*")), ["fold_0/rep_0", "fold_0/rep_1", "fold_1/rep_0", "fold_1/rep_1"])
+            self.assertTrue((group_dir / "fold_1" / "rep_0" / "kept.txt").exists())
+            self.assertEqual(read_yaml(group_dir / "fold_0" / "rep_1" / "artifacts" / "run.yaml")["seed"], read_yaml(group_dir / "fold_0" / "rep_0" / "artifacts" / "run.yaml")["seed"] + 1)
+            self.assertEqual(read_yaml(group_dir / "group.yaml")["status"], "ok")
+
+            unfinished = group_dir / "fold_0" / "rep_1"
+            descriptor = read_yaml(unfinished / "artifacts" / "run.yaml")
+            write_yaml(unfinished / "artifacts" / "run.yaml", {**descriptor, "status": "incomplete", "stages": []})
+            (unfinished / "stale.txt").write_text("")
+            self._train_group(root)
+            self.assertFalse((unfinished / "stale.txt").exists())
+            self.assertEqual(read_yaml(unfinished / "artifacts" / "run.yaml")["status"], "ok")
+
+            with self.assertRaisesRegex(ValueError, "other overrides"):
+                self._train_group(root, "runtime.seed=5")
+
+    def test_train_group_continues_a_group_member_by_member(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._fold_project(root, 2)
+            warmup = self._train_group(root, "runtime.n_runs=2", run_name="warmup")
+            finetune = continue_group(
+                from_group=warmup, overrides=[], run_name="finetune", checkpoint=None, from_run_weights="last", skip_post_test=True, skip_report=True, skip_export=True
+            )
+            self.assertEqual(sorted(p.relative_to(finetune).as_posix() for p in finetune.glob("fold_*/rep_*")), ["fold_0/rep_0", "fold_0/rep_1", "fold_1/rep_0", "fold_1/rep_1"])
+            self.assertEqual(read_yaml(finetune / "group.yaml")["status"], "ok")
+            for leaf in ("fold_0/rep_1", "fold_1/rep_0"):
+                old, new = (read_yaml(group / leaf / "artifacts" / "run.yaml") for group in (warmup, finetune))
+                self.assertEqual((new["fold"], new["seed"], new["folds_hash"]), (old["fold"], old["seed"], old["folds_hash"]))
 
     def test_train_does_not_export_by_default(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

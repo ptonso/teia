@@ -10,19 +10,19 @@ def _rep(accuracy: float, **extra):
     return {"eval.cls": {"accuracy": accuracy, **extra}}
 
 
-def test_scalar_mean_std_values_and_n_runs() -> None:
+def test_scalar_mean_std_values_and_n_members() -> None:
     out = reduce([_rep(0.91), _rep(0.93), _rep(0.92)])["eval.cls"]
     assert out["accuracy"] == pytest.approx(0.92)
     assert out["accuracy_std"] == pytest.approx(0.01)
     assert out["accuracy_values"] == [0.91, 0.93, 0.92]
-    assert out["n_runs"] == 3
+    assert out["n_members"] == 3
 
 
 def test_one_replica_has_zero_std() -> None:
     out = reduce([_rep(0.5)])["eval.cls"]
     assert out["accuracy"] == 0.5
     assert out["accuracy_std"] == 0.0
-    assert out["n_runs"] == 1
+    assert out["n_members"] == 1
 
 
 def test_array_and_nested_list_reduce_elementwise() -> None:

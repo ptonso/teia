@@ -28,7 +28,7 @@ Compare that description with what the user has. There are usually a few ways fo
 - **Choose another datamodule** in the task's folder, if one reads the user's format already ([swap](swap.md)).
 - **Write a reader** for the format, when neither works and reshaping is unreasonable. That is [write-component](write-component.md).
 
-Splits (train, validation, test) and label names usually come from the layout itself, and `meta.*` records what the datamodule learned. If a task needs a split that the data lacks, the reader's docstring says what it does about it. Tabular data given as one `source` file is split by a seeded draw, and `runtime.n_folds` turns that into cross-validation with a fixed test ([experiments](experiments.md#cross-validation)).
+Splits (train, validation, test) and label names usually come from the layout itself, and `meta.*` records what the datamodule learned. If a task needs a split that the data lacks, the reader's docstring says what it does about it. Tabular data given as one `source` file is split by a seeded draw. Any split, and cross-validation, can also come from a folds table the project wrote ([experiments](experiments.md#cross-validation)).
 
 ## 3. Run, and read the first result
 

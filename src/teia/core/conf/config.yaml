@@ -1,6 +1,7 @@
 project_name: ${oc.select:project,teia-project}
 experiment_name: ${oc.select:experiment,generic}
 data_root: ???
+folds: null
 runs_root: runs
 cache_root: .teia-cache
 run_name: null

@@ -118,13 +118,21 @@ class IoNode(ABC):
 class Reader(IoNode):
     """``open(source) → iterate → key(item)`` emitting a uniform indexed stream. Emits ``stream.*``."""
 
-    supports_folds: bool = False
-    """Whether the reader can serve ``split_controls.n_folds`` above 1. Readers whose splits come from the
-    data layout keep ``False`` and are rejected by pre-flight validation when ``runtime.n_folds`` is above 1."""
-
     @abstractmethod
     def iter_split(self, split: str) -> Iterable[tuple[Any, Any]]:
         """Yield ``(key, raw)`` for every sample in ``split``."""
+
+    def iter_pool(self) -> Iterable[tuple[Any, Any]]:
+        """Yield every labelled ``(key, raw)`` of the root, whatever its split: the pool a folds table splits. By
+        default, the items of ``train``, ``val`` and ``test``; a reader whose layout may hold no split folder reads
+        it whole."""
+        for split in ("train", "val", "test"):
+            yield from self.iter_split(split)
+
+    def split_key(self, key: Any, raw: Any) -> str:
+        """The key of the folds table row that holds this item. By default the item key; a reader whose items are
+        finer than the split unit (the boxes of a photo) names the unit, so its items stay together."""
+        return str(key)
 
     def has_layout(self) -> bool:
         """Whether this reader's root holds a training layout: by default, any item in ``train``, ``val`` or ``test``."""

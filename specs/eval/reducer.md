@@ -14,7 +14,7 @@ Scenario: three replicas publish `eval.cls.confusion` with `accuracy` of 0.91, 0
 
 - **member**: one `rep_i` or `fold_i` directory of a group. A replica is a run member.
 - **reduced result**: the dict the reducer publishes under an `eval.*` key, with the shape of one replica's result plus sibling fields.
-- **sibling fields**: for a reduced field `f`, `f_std` (sample std, ddof=1, `0.0` for one replica) and `f_values` (the per-replica values in replica order). The reduced result also carries `n_runs`.
+- **sibling fields**: for a reduced field `f`, `f_std` (sample std, ddof=1, `0.0` for one replica) and `f_values` (the per-replica values in replica order). The reduced result also carries `n_members`.
 - **pass-through**: a field the reducer cannot align. It holds replica 0's value and `f_values` holds the per-replica list.
 
 ## Map
@@ -37,7 +37,7 @@ Scenario: three replicas publish `eval.cls.confusion` with `accuracy` of 0.91, 0
 | equal non-numeric value (`str`, `bool`, names) | that value | none |
 | anything else (unequal shape, unaligned rows, differing strings) | replica 0's value | `f_values` as the per-replica list |
 
-The top level of every reduced dict also carries `n_runs`, the member count. With `siblings=False` the reducer returns the means alone, which is how a fold group's replicas reduce before the folds do. One replica yields `f_std = 0.0`, so the same code path handles `n == 1`.
+The top level of every reduced dict also carries `n_members`, the member count. With `siblings=False` the reducer returns the means alone, which is how a fold group's replicas reduce before the folds do. One replica yields `f_std = 0.0`, so the same code path handles `n == 1`.
 
 ### View intervals
 
@@ -50,7 +50,15 @@ A view whose `render` declares a parameter `<kwarg>_std` receives it resolved fr
 
 ### Aggregate report
 
-The group report is the reduced pass of the group's evalmodule, written to `<group>/eval/`. Each replica's own `eval/` is unchanged. When `run_group_eval` writes to the default location, every nested group (a fold with replicas) also writes its own reduced views to `<fold>/eval/`, so a cross-validation arm holds one aggregated view per fold and one for the whole arm. Passing an explicit `out_dir` writes only the top-level views.
+The group report is written to `<group>/eval/`. Each run's own `eval/` is unchanged. Per run, the metric nodes run and every metric's `after_pass` reruns its nodes (the threshold optimization's tuned pass) with the metrics alone; the group reduces the base results and each rerun's results over its members and renders each set of views once, the reruns into their own folder (`eval/threshold-opt/`). Every member must run the same reruns. The members' `walltime.yaml` reduce into the group's.
+
+When `run_group_eval` writes to the default location:
+
+- every nested group (a fold) writes its own views to `<fold>/eval/`, reduced over its replicas;
+- a fold group writes `eval/pooled/`: for each replica index `j`, the test captures of `fold_*/rep_j` are read as one source, so each sample of the data appears once, the metrics run on it, the results reduce over `j` and the views render once. A metric that reads what has no meaning across folds (logger curves, episodes) is left out with the views that consume it. The folds must hold equal replica counts;
+- a fold group whose folds all wrote a `summary.yaml` writes `eval/folds/`: the default study bundle with each fold as an arm, so the folds are compared side by side.
+
+Passing an explicit `out_dir` writes only the top-level views.
 
 Views that draw curves or matrices read the `_std` siblings of their input: `matrix_heatmap` annotates cells with `± std`, `multi_curve_bundle` and `threshold_curve` draw a band, `calibration_diagram` draws error bars, and `grouped_histogram` pools the per-member `_values`. Metrics that publish curves MUST publish them on a grid shared by all members (equal x values and length) so the reducer aligns them instead of passing them through.
 
@@ -59,7 +67,7 @@ Views that draw curves or matrices read the `_std` siblings of their input: `mat
 An **arm** is one run or one group given to `teia eval` ([core/eval](../core/eval.md#teia-eval)). The study bundle compares arms, and every number in it comes from the arms' `eval/summary.yaml`, whose `<metric>_values` holds one value per fold (replicas already averaged within the fold) or one per replica when the arm has no folds. That list is the **sample** of the arm, and its length is `n`. The members of the groups are read for their descriptors only.
 
 - **Interval.** Per arm and metric: the mean, the standard error `std/√n` with ddof=1, and the interval named by `interval`: `std`, `sem`, or `ci`, the two-sided Student-t interval at `confidence` with `n - 1` degrees of freedom. One value gives a point and no interval. Every plot draws the interval that `interval` names.
-- **Pairing.** Two arms are paired when they have the same fold indices and every fold of both has the same `split_seed` in its run descriptor. A pair reports the mean and interval of the per-fold differences. Arms that are not paired report the Welch difference, and the table column `paired` says which one it is.
+- **Pairing.** Two arms are paired when they have the same fold indices and every fold of both read folds tables of the same content (`folds_hash` in the run descriptors), so the same test data. A pair reports the mean and interval of the per-fold differences. Arms that are not paired report the Welch difference, and the table column `paired` says which one it is.
 - **Direction.** No contract records whether a summary metric improves upward or downward, so the nodes take it as config: `metrics` (the summary keys to report, default every numeric key up to `max_metrics`), `maximize` and `minimize` (the keys where higher or lower is better). "Best" and the colour of a delta follow the direction. A key in neither list is neutral: the report shows its difference and interval, marks no best arm and colours no delta. A key in both lists raises.
 - **Baseline.** The arm named by `baseline` is pinned first and is the reference of every delta. The default is the arm named `baseline`, else the first input.
 
@@ -82,6 +90,6 @@ For a sweep ([core/sweep](../core/sweep.md#report)) the sweep bundle's `sweep_re
 - A reduced result MUST keep the key set and nesting of one replica's result, plus siblings only.
 - Metric nodes MUST NOT receive a reduced result as input. Metrics run per replica and views read the reduced results.
 - A group with zero finished replicas MUST fail fast naming the group directory.
-- Arm statistics MUST use the fold values of an arm, never every run of it, as the sample, and MUST NOT call two arms paired unless their fold indices and `split_seed` values match.
+- Arm statistics MUST use the fold values of an arm, never every run of it, as the sample, and MUST NOT call two arms paired unless their fold indices and `folds_hash` values match.
 - A comparison node MUST read a run only through its `EvalSource` and MUST NOT modify any file under a run directory.
 - Unit tests (`tests/test_eval_reduce.py`) MUST cover scalar, array, aligned rows, unaligned rows, string equality, pass-through and one replica.

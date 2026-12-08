@@ -33,6 +33,6 @@ A few things worth knowing:
 
 ## Several runs
 
-To compare configurations, plan the study first ([experiments](experiments.md)): the hypothesis, the varied factor and the controls decide `project=`, `experiment=` and `run_name=`. Seeds are `runtime.n_runs`, cross-validation is `runtime.n_folds`, and a search over values is `teia sweep`; script one command per variant only for what those cannot express, and keep the exact command lines in the script, which is the record of the experiment. Compare finished runs with the final evaluation ([conclude](conclude.md)). Multi-stage training is a chain of runs, each seeded from the previous one ([run](run.md)).
+To compare configurations, plan the study first ([experiments](experiments.md)): the hypothesis, the varied factor and the controls decide `project=`, `experiment=` and `run_name=`. Seeds are `runtime.n_runs`, cross-validation is a `folds` table, and a search over values is `teia sweep`; script one command per variant only for what those cannot express, and keep the exact command lines in the script, which is the record of the experiment. Compare finished runs with the final evaluation ([conclude](conclude.md)). Multi-stage training is a chain of runs, each seeded from the previous one ([run](run.md)).
 
 When no combination of existing parts expresses the idea, the next step is [write-config](write-config.md), and only after that [write-component](write-component.md).

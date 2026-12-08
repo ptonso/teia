@@ -58,8 +58,9 @@ def test_welch_with_one_value_has_no_interval() -> None:
     assert d.mean == pytest.approx(0.15) and math.isnan(d.low)
 
 
-def test_pairing_needs_equal_folds_and_split_seed() -> None:
-    assert is_paired({0: 42, 1: 42}, {0: 42, 1: 42})
-    assert not is_paired({0: 42, 1: 42}, {0: 7, 1: 7})
-    assert not is_paired({0: 42, 1: 42}, {0: 42, 1: 42, 2: 42})
+def test_pairing_needs_equal_folds_and_folds_tables() -> None:
+    a = {0: frozenset({"aaaa"}), 1: frozenset({"aaaa"})}
+    assert is_paired(a, dict(a))
+    assert not is_paired(a, {0: frozenset({"bbbb"}), 1: frozenset({"bbbb"})})
+    assert not is_paired(a, {**a, 2: frozenset({"aaaa"})})
     assert not is_paired({}, {})

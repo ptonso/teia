@@ -70,7 +70,7 @@ def test_score_is_the_best_epoch_in_both_modes_and_the_mean_over_replicas(tmp_pa
     group = tmp_path / "group"
     _run_with_series(group / "rep_0", [0.5, 0.3])
     _run_with_series(group / "rep_1", [0.4, 0.1])
-    write_group_descriptor(group, n_runs=2, base_seed=0, status="ok")
+    write_group_descriptor(group, members=["rep_0", "rep_1"], status="ok", n_runs=2, base_seed=0)
     assert sweep.score_trial(group, "val/loss", "min") == pytest.approx(0.2)
 
 

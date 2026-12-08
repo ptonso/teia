@@ -18,6 +18,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from teia.core.datamodule.folds import folds_hash, folds_path
 from teia.core.utils import ensure_dir, read_yaml, write_yaml
 
 __all__ = ["run_descriptor_path", "start_run_descriptor", "finish_run_stage"]
@@ -36,13 +37,15 @@ def start_run_descriptor(*, run_dir: str | Path, config: dict[str, Any]) -> None
     path = run_descriptor_path(run_dir)
     if path.exists():
         return
+    table = folds_path(config, Path(str(config.get("__project_dir__") or ".")))
     payload = {
         "schema_version": _SCHEMA_VERSION,
         "run_id": Path(run_dir).resolve().name,
         "group": str(config.get("experiment_name") or ""),
         "seed": int((config.get("runtime") or {}).get("seed") or 0),
         "fold": (config.get("runtime") or {}).get("fold"),
-        "split_seed": int((config.get("runtime") or {}).get("split_seed") or 0),
+        "folds": config.get("folds"),
+        "folds_hash": None if table is None else folds_hash(table),
         "git_rev": _git_rev(),
         # Run artifacts must not contain absolute paths: data_root is recorded as given in
         # config (already project-relative in every composed config this repo produces), never

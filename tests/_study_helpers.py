@@ -20,12 +20,12 @@ __all__ = ["make_study", "make_sweep"]
 _FOLD_DIFFICULTY = (-0.06, -0.02, 0.0, 0.03, 0.05)
 
 
-def _write_run(run_dir: Path, *, name: str, score: float, rng: np.random.Generator, fold: int | None = None, split_seed: int = 42, epochs: int = 20, objective: str = "val/loss") -> dict[str, float]:
+def _write_run(run_dir: Path, *, name: str, score: float, rng: np.random.Generator, fold: int | None = None, folds_hash: str | None = None, epochs: int = 20, objective: str = "val/loss") -> dict[str, float]:
     for sub in ("eval", "config", "artifacts", "logs/teia/version_0"):
         (run_dir / sub).mkdir(parents=True, exist_ok=True)
     summary = {"macro_f1": float(score), "accuracy": float(score + 0.05), "n_samples": 100}
     (run_dir / "eval" / "summary.yaml").write_text(yaml.safe_dump(summary), encoding="utf-8")
-    (run_dir / "artifacts" / "run.yaml").write_text(yaml.safe_dump({"run_id": name, "status": "ok", "fold": fold, "split_seed": split_seed}), encoding="utf-8")
+    (run_dir / "artifacts" / "run.yaml").write_text(yaml.safe_dump({"run_id": name, "status": "ok", "fold": fold, "folds_hash": folds_hash}), encoding="utf-8")
     (run_dir / "config" / "composed.yaml").write_text(yaml.safe_dump({"evalmodule": {}}), encoding="utf-8")
     (run_dir / "config" / "overrides.yaml").write_text(yaml.safe_dump({"overrides": []}), encoding="utf-8")
     steps = np.arange(epochs)
@@ -54,19 +54,19 @@ def _write_plot(path: Path, score: float) -> None:
     plt.close(fig)
 
 
-def make_study(experiment: Path, arms: dict[str, float], *, n_folds: int = 5, n_reps: int = 3, split_seed: int | dict[str, int] = 42, seed: int = 0) -> Path:
+def make_study(experiment: Path, arms: dict[str, float], *, n_folds: int = 5, n_reps: int = 3, folds_hash: str | dict[str, str] = "f00d", seed: int = 0) -> Path:
     """One group per arm: ``fold_<i>`` groups of ``rep_<j>`` runs and a reduced ``eval/summary.yaml`` whose ``_values`` hold one value per fold."""
     rng = np.random.default_rng(seed)
     for arm, base in arms.items():
-        arm_seed = split_seed[arm] if isinstance(split_seed, dict) else split_seed
+        arm_table = folds_hash[arm] if isinstance(folds_hash, dict) else folds_hash
         arm_dir = experiment / arm
-        write_group_descriptor(arm_dir, n_runs=n_reps, base_seed=0, status="ok", n_folds=n_folds, split_seed=arm_seed)
+        write_group_descriptor(arm_dir, members=[f"fold_{f}" for f in range(n_folds)], status="ok", n_runs=n_reps, base_seed=0, n_folds=n_folds, folds_hash=arm_table)
         fold_results = []
         for fold in range(n_folds):
             fold_dir = arm_dir / f"fold_{fold}"
-            write_group_descriptor(fold_dir, n_runs=n_reps, base_seed=0, status="ok", fold=fold, split_seed=arm_seed)
+            write_group_descriptor(fold_dir, members=[f"rep_{r}" for r in range(n_reps)], status="ok", n_runs=n_reps, base_seed=0, fold=fold)
             score = base + _FOLD_DIFFICULTY[fold % len(_FOLD_DIFFICULTY)]
-            reps = [_write_run(fold_dir / f"rep_{r}", name=f"{arm}-f{fold}-r{r}", score=score + rng.normal(0, 0.01), rng=rng, fold=fold, split_seed=arm_seed) for r in range(n_reps)]
+            reps = [_write_run(fold_dir / f"rep_{r}", name=f"{arm}-f{fold}-r{r}", score=score + rng.normal(0, 0.01), rng=rng, fold=fold, folds_hash=arm_table) for r in range(n_reps)]
             fold_results.append({"summary": reduce([{"summary": rep} for rep in reps], siblings=False)["summary"]})
         reduced = reduce(fold_results)["summary"]
         (arm_dir / "eval").mkdir(parents=True, exist_ok=True)

@@ -72,8 +72,8 @@ def test_experiment_report_uses_fold_values_pairs_arms_and_touches_nothing_else(
     assert float(aug["high"]) - float(aug["mean"]) == pytest.approx(t_crit(4, 0.95) * se, rel=1e-6)
 
 
-def test_arms_with_different_split_seeds_are_not_paired(tmp_path: Path) -> None:
-    exp = make_study(tmp_path / "exp", ARMS, split_seed={"baseline": 1, "aug-on": 2, "lr-3e-4": 1})
+def test_arms_on_different_folds_tables_are_not_paired(tmp_path: Path) -> None:
+    exp = make_study(tmp_path / "exp", ARMS, folds_hash={"baseline": "aaaa", "aug-on": "bbbb", "lr-3e-4": "aaaa"})
     assert main(["eval", "--experiment", str(exp)]) == 0
     rows = _rows(exp / "compare" / "study_table.csv")
     assert rows[("macro_f1", "aug-on")]["paired"] == "False"

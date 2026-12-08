@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 import math
 
 import numpy as np
@@ -136,9 +137,9 @@ def welch_delta(a: Sequence[float], b: Sequence[float], *, confidence: float) ->
     return Delta(mean=mean, low=mean - half, high=mean + half, paired=False)
 
 
-def is_paired(a: Mapping[int, int | None], b: Mapping[int, int | None]) -> bool:
-    """Arms pair when they hold the same fold indices and every fold has the same ``split_seed``.
+def is_paired(a: Mapping[int, Any], b: Mapping[int, Any]) -> bool:
+    """Arms pair when they hold the same fold indices and every fold reads the same folds tables.
 
-    Each mapping is ``{fold index: split_seed}``. An arm without folds is the empty mapping and never pairs.
+    Each mapping is ``{fold index: the content hashes of the fold's tables}``. An arm without folds is the empty mapping and never pairs.
     """
     return bool(a) and a == b

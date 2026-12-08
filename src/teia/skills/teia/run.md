@@ -15,12 +15,12 @@ Running `teia <stage> --help` lists the current flags.
 
 ## Where things land
 
-The run directory is `runs/<project>/<experiment>/<run>/`, set by `project=`, `experiment=` and `run_name=` ([experiments](experiments.md) says how to choose them). With `runtime.n_runs` or `runtime.n_folds` above 1 that path is a group directory that holds `group.yaml`, an aggregate `eval/` and one member per `rep_<j>` or `fold_<i>`, each a complete run (a fold is itself a group when it has replicas). Each stage adds to the same directory:
+The run directory is `runs/<project>/<experiment>/<run>/`, set by `project=`, `experiment=` and `run_name=` ([experiments](experiments.md) says how to choose them). With `runtime.n_runs` above 1, or a `folds` table of `fold_*` columns, that path is a group directory that holds `group.yaml`, an aggregate `eval/` and one member per `rep_<j>`, or per `fold_<k>` holding its `rep_<j>`, each a complete run. Each stage adds to the same directory:
 
 - `config/`: the snapshot the later stages replay from;
 - `logs/`: training logs;
 - `eval/`: plots, tables and `summary.yaml`, whose scalars are the run's headline numbers;
-- `artifacts/`: the run descriptor (`run.yaml`, which records `seed`, `fold` and `split_seed`) and the capture store (the network's captured predictions);
+- `artifacts/`: the run descriptor (`run.yaml`, which records `seed`, `fold`, `folds` and a hash of the table) and the capture store (the network's captured predictions);
 - `infer/` and `export/`, once those stages have run.
 
 ## Chained and scripted runs

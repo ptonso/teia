@@ -294,14 +294,19 @@ class EvalPass:
 
     ``rerun`` executes the named nodes again, in graph order, on a copy of the base results, so
     every other result is reused and the base ``results`` stay untouched. Reruns never call
-    ``after_pass``.
+    ``after_pass``. With ``render=False`` (a group member) a rerun runs its metrics alone and is kept in
+    ``reruns`` as ``(out_dir, names, results)``, for the group to reduce and render once.
     """
 
-    def __init__(self, records: list[EvalNodeRecord], *, results: dict[str, Any], out_dir: Path, source_for: Callable[[str | None], EvalSource]) -> None:
+    def __init__(
+        self, records: list[EvalNodeRecord], *, results: dict[str, Any], out_dir: Path, source_for: Callable[[str | None], EvalSource], render: bool = True
+    ) -> None:
         self.records = tuple(records)
         self.results = results
         self.out_dir = out_dir
         self._source_for = source_for
+        self._render = render
+        self.reruns: list[tuple[Path, frozenset[str], dict[str, Any]]] = []
 
     def component_class(self, name: str) -> type:
         return resolve_component_class(self._record(name))
@@ -323,8 +328,13 @@ class EvalPass:
         unknown = sorted(set(extra) - wanted)
         if unknown:
             raise ValueError(f"rerun extra kwargs given for nodes outside the rerun set: {unknown}.")
-        subset = [record for record in self.records if record.name in wanted]
-        written, _ = _run_records(subset, source_for=self._source_for, results=dict(self.results), out_dir=ensure_dir(Path(out_dir)), extra=extra)
+        subset = [record for record in self.records if record.name in wanted and (self._render or record.kind == "metric")]
+        results = dict(self.results)
+        if not self._render:
+            _run_records(subset, source_for=self._source_for, results=results, out_dir=Path(out_dir), extra=extra)
+            self.reruns.append((Path(out_dir), frozenset(wanted), results))
+            return {}
+        written, _ = _run_records(subset, source_for=self._source_for, results=results, out_dir=ensure_dir(Path(out_dir)), extra=extra)
         return written
 
     def _record(self, name: str) -> EvalNodeRecord:
@@ -410,28 +420,138 @@ def _source_picker(run_dir: str | Path, split: str) -> Callable[[str | None], Ru
     return pick
 
 
+Passes = dict[Path, tuple[frozenset[str] | None, dict[str, Any]]]
+"""The results of a member by output folder: ``.`` for the base pass, and one folder per ``after_pass`` rerun with the
+names of the nodes it reran."""
+
+
+class NotPooled(KeyError):
+    """Raised by a pooled source for what has no meaning across folds (logger curves, episodes)."""
+
+
+class PooledEvalSource(RunEvalSource):
+    """The test captures of several runs read as one: replica ``j`` of every fold, so each sample appears once.
+    Config and capture meta come from the first run."""
+
+    def __init__(self, run_dirs: Sequence[Path], *, split: str = "test") -> None:
+        super().__init__(run_dirs[0], split=split)
+        self.sources = [RunEvalSource(path, split=split) for path in run_dirs]
+
+    def has(self, key: str) -> bool:
+        return all(source.has(key) for source in self.sources)
+
+    def column(self, key: str) -> Any:
+        import numpy as np
+
+        columns = [source.column(key) for source in self.sources]
+        return np.concatenate(columns) if all(isinstance(c, np.ndarray) for c in columns) else [row for c in columns for row in c]
+
+    def curves(self) -> Any:
+        raise NotPooled("a pooled source has no logger curves")
+
+    def log(self, column: str) -> list[float]:
+        raise NotPooled(f"a pooled source has no logger series '{column}'")
+
+    def episodes(self, name: str) -> list[float]:
+        raise NotPooled(f"a pooled source has no episodes '{name}'")
+
+
 def run_group_eval(group_dir: str | Path, *, graph: Mapping[str, Any], split: str = "test", out_dir: Path | None = None) -> dict[str, list[Path]]:
-    """Evaluate a group: metric nodes run once per run, ``reduce`` folds the results of a group's members
-    (replicas, or folds each reduced over its own replicas first), and view nodes run once over the reduced
-    results (see specs/eval/reducer.md). Views reading capture columns directly see the first run."""
+    """Evaluate a group (see specs/eval/reducer.md). Metric nodes and ``after_pass`` reruns run once per run,
+    ``reduce`` folds the results of a group's members (a fold first reduces its replicas), and view nodes run once
+    over the reduced results into ``<group>/eval`` (and ``threshold-opt/`` per rerun). At the default location each
+    nested group (a fold) also writes its own views, and a fold group adds ``pooled/`` (replica ``j`` of
+    every fold as one source, then reduced over replicas) and ``folds/`` (the study bundle with each fold as an arm).
+    The members' ``walltime.yaml`` are reduced too. Views reading capture columns directly see the first run."""
     records = build_eval_graph(discover_node_entries(graph))
-    metrics = [record for record in records if record.kind == "metric"]
     views = [record for record in records if record.kind == "view"]
     group_path = Path(group_dir)
-    resolved_out_dir = ensure_dir(Path(out_dir) if out_dir is not None else group_path / "eval")
+    nested = out_dir is None
+    top_dir = ensure_dir(Path(out_dir) if out_dir is not None else group_path / "eval")
 
-    def member_results(path: Path, *, top: bool) -> dict[str, Any]:
-        if is_group_dir(path):
-            return reduce([member_results(member, top=False) for member in member_dirs(path)], siblings=top)
-        _require_stores(path, records, split)
-        results: dict[str, Any] = {}
-        _run_records(metrics, source_for=_source_picker(path, split), results=results, out_dir=resolved_out_dir, extra={})
-        return results
+    def collect(path: Path) -> Passes:
+        if not is_group_dir(path):
+            _require_stores(path, records, split)
+            return _member_passes(records, _source_picker(path, split))
+        members = [collect(member) for member in member_dirs(path)]
+        if nested and path != group_path:
+            _render(views, _reduce_passes(members, siblings=True), out_dir=ensure_dir(path / "eval"), first_run=run_dirs(path)[0], split=split)
+            _reduce_walltime(run_dirs(path), path / "eval")
+        return _reduce_passes(members, siblings=False)
 
-    written, _ = _run_records(
-        views, source_for=_source_picker(run_dirs(group_path)[0], split), results=member_results(group_path, top=True), out_dir=resolved_out_dir, extra={}
-    )
+    members = [collect(member) for member in member_dirs(group_path)]
+    written = _render(views, _reduce_passes(members, siblings=True), out_dir=top_dir, first_run=run_dirs(group_path)[0], split=split)
+    _reduce_walltime(run_dirs(group_path), top_dir)
+    folds = [member for member in member_dirs(group_path) if is_group_dir(member) and read_yaml(member / "group.yaml").get("fold") is not None]
+    if nested and len(folds) > 1:
+        _pooled_eval(records, folds, out_dir=top_dir / "pooled", split=split)
+    if nested and len(folds) > 1 and all((fold / "eval" / "summary.yaml").is_file() for fold in folds):
+        from teia.core.eval.compare_runner import run_compare
+
+        run_compare(folds, compare=read_yaml(_COMPARE_BUNDLE)["compare"], split=split, out_dir=ensure_dir(top_dir / "folds"))
     return written
+
+
+_COMPARE_BUNDLE = Path(__file__).resolve().parents[1] / "conf" / "compare" / "default.yaml"
+
+
+def _member_passes(records: list[EvalNodeRecord], pick: Callable[[str | None], EvalSource]) -> Passes:
+    """One member's metric results and ``after_pass`` reruns, with no view rendered."""
+    metrics = [record for record in records if record.kind == "metric"]
+    results: dict[str, Any] = {}
+    _, components = _run_records(metrics, source_for=pick, results=results, out_dir=Path("."), extra={})
+    handle = EvalPass(records, results=results, out_dir=Path("."), source_for=pick, render=False)
+    for record in metrics:
+        components[record.name].after_pass(handle)
+    return {Path("."): (None, results), **{rerun_dir: (names, rerun) for rerun_dir, names, rerun in handle.reruns}}
+
+
+def _reduce_passes(members: list[Passes], *, siblings: bool) -> Passes:
+    if any(member.keys() != members[0].keys() for member in members):
+        raise ValueError(f"group members ran different reruns: {[sorted(map(str, member)) for member in members]}.")
+    return {folder: (names, reduce([member[folder][1] for member in members], siblings=siblings)) for folder, (names, _) in members[0].items()}
+
+
+def _render(views: list[EvalNodeRecord], passes: Passes, *, out_dir: Path, first_run: Path, split: str) -> dict[str, list[Path]]:
+    written: dict[str, list[Path]] = {}
+    for folder, (names, results) in passes.items():
+        chosen = [view for view in views if names is None or view.name in names]
+        out, _ = _run_records(chosen, source_for=_source_picker(first_run, split), results=results, out_dir=ensure_dir(out_dir / folder), extra={})
+        written.update(out)
+    return written
+
+
+def _pooled_eval(records: list[EvalNodeRecord], folds: list[Path], *, out_dir: Path, split: str) -> None:
+    """Per replica ``j``: the metrics over ``fold_*/rep_j`` as one source; then reduced over ``j`` and rendered. A
+    metric that reads what has no meaning across folds (logger curves, episodes) is left out with its consumers."""
+    replicas = [member_dirs(fold) for fold in folds]
+    if len({len(reps) for reps in replicas}) != 1:
+        raise ValueError(f"folds hold different replica counts: {[len(reps) for reps in replicas]}.")
+    passes = [{Path("."): (None, _pooled_metrics(records, PooledEvalSource([reps[j] for reps in replicas], split=split)))} for j in range(len(replicas[0]))]
+    produced = set(passes[0][Path(".")][1])
+    views = [r for r in records if r.kind == "view" and all(key in produced for key in r.in_key if key.startswith("eval."))]
+    _render(views, _reduce_passes(passes, siblings=True), out_dir=ensure_dir(out_dir), first_run=replicas[0][0], split=split)
+
+
+def _pooled_metrics(records: list[EvalNodeRecord], source: "PooledEvalSource") -> dict[str, Any]:
+    results: dict[str, Any] = {}
+    for record in records:
+        if record.kind != "metric" or any(key.startswith("eval.") and key not in results for key in record.in_key):
+            continue
+        try:
+            _run_records([record], source_for=lambda name: source, results=results, out_dir=Path("."), extra={})
+        except NotPooled:
+            continue
+    return results
+
+
+def _reduce_walltime(runs: list[Path], out_dir: Path) -> None:
+    """``walltime.yaml`` of the group: each stage's numbers reduced over the runs that wrote one."""
+    reports = [read_yaml(path) for run in runs if (path := run / "eval" / "walltime.yaml").is_file()]
+    if reports and all(report.get("stages", {}).keys() == reports[0].get("stages", {}).keys() for report in reports):
+        from teia.core.utils import write_yaml
+
+        write_yaml(ensure_dir(out_dir) / "walltime.yaml", {"stages": reduce([report["stages"] for report in reports])})
 
 
 def run_eval(run_dir: str | Path, *, graph: Mapping[str, Any], split: str = "test", out_dir: Path | None = None) -> dict[str, list[Path]]:

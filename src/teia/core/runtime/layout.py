@@ -32,8 +32,10 @@ class RuntimeLayout:
 
 
 def resolve_runtime_layout(
-    config: dict[str, Any], project_dir: Path, cli_run_name: str | None = None, *, parent_dir: Path | None = None
+    config: dict[str, Any], project_dir: Path, cli_run_name: str | None = None, *, parent_dir: Path | None = None, reuse: bool = False
 ) -> RuntimeLayout:
+    """The run's folders. An existing ``run_dir`` gets a ``_<n>`` suffix (or raises under ``parent_dir``) unless
+    ``reuse``, which a group sets so that a rerun resumes it."""
     project_path = Path(project_dir).resolve()
     runs_root = _resolve_root_path(project_path, config.get("runs_root", "runs"))
     cache_root = _resolve_root_path(project_path, config.get("cache_root", ".teia-cache"))
@@ -41,12 +43,13 @@ def resolve_runtime_layout(
     resolved_run_name = slugify(str(cli_run_name or config.get("run_name") or timestamp_slug()))
     if parent_dir is not None:
         run_dir = Path(parent_dir) / resolved_run_name
-        if run_dir.exists():
+        if run_dir.exists() and not reuse:
             raise FileExistsError(f"Replica directory already exists: {run_dir}")
     else:
         parts = _resolve_run_parts(config=config, resolved_run_name=resolved_run_name)
         run_dir = runs_root.joinpath(*parts) if parts else runs_root / resolved_run_name
-        run_dir, resolved_run_name = _resolve_unique_run_dir(run_dir, resolved_run_name)
+        if not reuse:
+            run_dir, resolved_run_name = _resolve_unique_run_dir(run_dir, resolved_run_name)
 
     return RuntimeLayout(
         project_dir=project_path,

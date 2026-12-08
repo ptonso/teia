@@ -26,7 +26,7 @@ Set them with `project=<p> experiment=<e> run_name=<r>`. These are ordinary over
 
 Rules that keep `runs/` readable:
 
-- **Seeds and folds never appear in a name.** `runtime.n_runs` and `runtime.n_folds` write `rep_<j>` and `fold_<i>` directories and record `seed`, `fold` and `split_seed` in `artifacts/run.yaml`.
+- **Seeds and folds never appear in a name.** `runtime.n_runs` and a folds table write `rep_<j>` and `fold_<k>` directories and record `seed`, `fold` and the table in `artifacts/run.yaml`.
 - **One experiment, one varied set.** A run that changes a factor the hypothesis does not name belongs in another experiment.
 - **The name carries every pinned control that differs from the task default**, and nothing else. Read the defaults with `teia train <overrides> -c job`.
 - **A `_2` suffix on a run directory means two runs share a name.** Teia added it to avoid overwriting. Treat it as a missing factor in the name and rerun with a name that tells them apart.
@@ -37,30 +37,69 @@ Rules that keep `runs/` readable:
 | You want | Use | Result |
 |---|---|---|
 | Training noise (init, data order) | `runtime.n_runs=5` | `<run>/rep_0 ... rep_4`, mean and std in `<run>/eval` |
-| Data noise, or a score that does not depend on one validation split | `runtime.n_folds=5` | `<run>/fold_0 ... fold_4`, mean and std across folds |
-| Both | `runtime.n_folds=5 runtime.n_runs=3` | `<run>/fold_i/rep_j`, replicas averaged inside each fold first |
+| Data noise, or a score that does not depend on one test split | `folds=folds.csv` ([cross-validation](#cross-validation)) | `<run>/fold_k/rep_0`, mean and std across folds |
+| Both | `folds=folds.csv runtime.n_runs=3` | `<run>/fold_k/rep_j`, replicas averaged inside each fold first |
 | A grid or random search over varied factors, selected on validation | `teia sweep` with sweep expressions (`optim.lr=1e-3,1e-4`) | `trial_<k>` directories and a `sweep.yaml` ledger |
 | A factor that is not a config override (different code path, different data root, a baseline from another tool) | One scripted command per variant | One run per `run_name=`, command lines kept in the script |
 
-When the runs have finished, close the study with the final evaluation ([conclude](conclude.md)). Train every arm with one `runtime.split_seed` so the evaluation can compare them fold by fold.
+When the runs have finished, close the study with the final evaluation ([conclude](conclude.md)). Train every arm on the same folds table so the evaluation can compare them fold by fold.
 
 ## Cross-validation
 
-`runtime.n_folds=k` partitions the train and val rows into `k` folds. Fold `i` is the validation split and the other folds train. The test rows are fixed: they are the same for every fold and are never in a training or validation split, so a fold run is comparable with a plain run.
+Folds come from the data, and Teia never makes a split. The project writes a folds table once, a CSV that says which split each item is in, fold by fold, and `teia train` reads it over one pool of data:
 
-- It needs a reader that derives its splits (the tabular readers do). Readers whose splits come from the folder layout, such as image and audio folders, reject `n_folds` above 1. For those, build the folds into the layout and run one named run per fold.
-- With explicit `train` and `val` files, Teia pools them and re-folds. With one `source` file, it carves the test rows first, then folds the rest.
-- `runtime.split_seed` draws the partition. A different value is a different cross-validation (repeated CV), and it is a sweep dimension. Keep `runtime.seed` for training randomness.
-- Stratify with `datamodule.rows.split_controls.stratify_by=<column>` when classes are unbalanced (`rows` is the reader in the tabular datamodules).
-- Preprocessing statistics fit on each fold's training rows, so there is no leakage to manage.
-- `runtime.fold=<i>` trains only fold `i` as an ordinary run, which is how a scheduler runs folds in parallel. Give each its own `run_name=` (`fold-2`) in that case, and read what [conclude](conclude.md#what-the-evaluation-cannot-cover) says about them.
-- `--from-run-dir` cannot continue a group.
+```csv
+key,fold_0,fold_1,fold_2,fold_3,fold_4
+board-17_top,test,train,train,val,train
+board-17_bottom,test,train,train,val,train
+board-23_top,train,test,val,train,train
+```
 
 ```bash
-teia train task=tabular-cls data_root=data/study \
-  project=metabric-survival experiment=aug-vs-none run_name=aug-on_lr1e-3 \
-  optim.lr=1e-3 runtime.n_folds=5 runtime.n_runs=3
+python scripts/prep_folds.py data/pcb data/pcb/folds.csv     # the project's split, written once
+teia train task=vision-det data_root=data/pcb folds=folds.csv \
+  project=pcb experiment=detector run_name=yolo-m_img1280 runtime.n_runs=3
 ```
+
+- **`data_root` is the pool.** Nothing is copied or linked. The reader reads every item of the pool, ignoring any split folders it has, and each fold keeps the items its column names. `folds` is relative to `data_root`, or absolute.
+- **`key` is the reader's item key**, the identity joins already use: the file stem for image, audio and yolo trees (an image and its label share one row), `file_name` for coco, the `id_col` value or the row number for rows (split files count in train, val, test order). A reader whose items are finer than what you split (the boxes of a photo) keys its rows by the unit, so its items stay together.
+- **A cell is `train`, `val`, `test` or empty** (left out of that fold). Columns are `key` plus `fold_0 ... fold_<K-1>`; one `split` column instead defines the splits of a single run the same way.
+- **Write the table in a prep script of the project**, because the split depends on the data: whole boards or patients in one split, near-duplicates kept together, strata balanced. Keep the script with the study; the table is its record and can be diffed. A dataset that ships folds (a paper's `fold_0 ... fold_4` folders) becomes a pool plus a table with one conversion script.
+- Preprocessing statistics fit on each fold's training split, so there is no leakage to manage.
+- Any override may read `${runtime.fold}` and `${runtime.seed}`, for a per-fold or per-seed input such as a proposals file. When the prep's val split depends on the seed, write one table per seed and set `folds='folds_s${runtime.seed}.csv'`.
+- `runtime.fold=<k>` trains only fold `k`, into the same group, so a scheduler can run folds in parallel. Rerunning the same command resumes the group: finished runs are kept, an unfinished one is trained again, and a larger `runtime.n_runs` adds replicas (seed 0 over every fold first, more seeds later).
+- `teia train --from-run-dir <group>` continues every run of a group (a warmup then a finetune). `teia infer --run-dir <group> --split test` predicts every held-out fold, once per replica, and `${runtime.fold}` and `${runtime.seed}` resolve in `--src` and `--dst`.
+
+A prep script per modality, each writing `folds.csv` next to the pool:
+
+```python
+# images grouped by subject: every photo of a subject lands in the same split
+import csv, pathlib, random
+stems = sorted(p.stem for p in pathlib.Path("data/pool").rglob("*.jpg"))
+subjects = sorted({s.split("_")[0] for s in stems}); random.Random(0).shuffle(subjects)
+fold_of = {subject: i % 5 for i, subject in enumerate(subjects)}
+with open("data/pool/folds.csv", "w", newline="") as f:
+    w = csv.writer(f); w.writerow(["key", *(f"fold_{k}" for k in range(5))])
+    for s in stems:
+        g = fold_of[s.split("_")[0]]
+        w.writerow([s, *("test" if g == k else "val" if g == (k + 1) % 5 else "train" for k in range(5))])
+```
+
+```python
+# rows with a group column: StratifiedGroupKFold, val from the next fold
+import pandas as pd
+from sklearn.model_selection import StratifiedGroupKFold
+frame = pd.read_csv("data/table/data.csv")
+fold = pd.Series(0, index=frame.index)
+for k, (_, test) in enumerate(StratifiedGroupKFold(5, shuffle=True, random_state=0).split(frame, frame["label"], frame["patient"])):
+    fold[test] = k
+table = pd.DataFrame({"key": frame.index})
+for k in range(5):
+    table[f"fold_{k}"] = fold.map(lambda g: "test" if g == k else "val" if g == (k + 1) % 5 else "train")
+table.to_csv("data/table/folds.csv", index=False)
+```
+
+For audio the keys are file stems as for images, and for coco the `file_name` of each image.
 
 ## Record the plan
 

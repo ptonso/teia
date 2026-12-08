@@ -164,7 +164,7 @@ A group input that has no `eval/summary.yaml` is reduced first, which writes onl
 
 ### Group reduction
 
-A group directory (one holding `group.yaml`, see [runtime](runtime.md#replicated-runs)) is evaluated by the reducer ([eval/reducer](../eval/reducer.md)). The metric nodes of the evalmodule run against each run's capture store, the reducer folds the `results` of a group's members (a fold group first folds its own replicas to their means), and the view nodes run once over the reduced results into `<group>/eval/`. Every run keeps its own `eval/`. Core stays free of component names: the reducer reads value shapes only.
+A group directory (one holding `group.yaml`, see [runtime](runtime.md#replicated-runs)) is evaluated by the reducer ([eval/reducer](../eval/reducer.md)). The metric nodes of the evalmodule run against each run's capture store, the reducer folds the `results` of a group's members (a fold group first folds its own replicas to their means), and the view nodes run once over the reduced results into `<group>/eval/`. A fold group adds each fold's `eval/`, `eval/pooled/` and `eval/folds/`, and `after_pass` reruns reduce into their own folder ([reducer](../eval/reducer.md#aggregate-report)). Every run keeps its own `eval/`. Core stays free of component names: the reducer reads value shapes only.
 
 ### Run-directory layout
 

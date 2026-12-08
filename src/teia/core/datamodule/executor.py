@@ -25,6 +25,7 @@ import torch
 
 from teia.base.fields import FIELD_VOCAB, compose_batch, register_field
 from teia.base.data import Collate, Join, Reader, Transform
+from teia.core.datamodule.folds import split_of
 from teia.core.datamodule.graph import (
     IoNodeRecord,
     batch_field_names,
@@ -107,6 +108,8 @@ class TeiaDataModule(LightningDataModule):
         persistent_workers: bool | str = False,
         drop_last: bool = False,
         data_root: str | None = None,
+        folds: str | None = None,
+        fold: int | None = None,
         project_dir: str | None = None,
         run_dir: str | None = None,
         image_size: Any = None,
@@ -123,6 +126,10 @@ class TeiaDataModule(LightningDataModule):
         self.pin_memory = pin_memory
         self.drop_last = drop_last
         self.data_root = data_root
+        self.folds = folds
+        self.fold = fold
+        self._split_of = split_of(Path(folds), fold) if folds is not None else None
+        self._pools: dict[str, list[tuple[Any, Any]]] = {}
         self.run_dir = run_dir
         self.project_dir = project_dir
         self.image_size = image_size
@@ -360,7 +367,25 @@ class TeiaDataModule(LightningDataModule):
     # -- plan stage ---------------------------------------------------------------
     def _build_streams(self, split: str) -> dict[str, dict[Any, Any]]:
         """Each reader's indexed stream ``{key → raw}`` for ``split``, keyed by the reader's out_key."""
-        return {r.out_key[0]: dict(self._nodes[r.name].iter_split(split)) for r in self._readers}
+        streams = {r.out_key[0]: dict(self._read_split(r.name, self._nodes[r.name], split)) for r in self._readers}
+        held = {self._nodes[name].split_key(key, raw) for name, pool in self._pools.items() for key, raw in pool}
+        if self._split_of is not None and (missing := sorted(set(self._split_of) - held)):
+            raise ValueError(f"folds table {self.folds} names {len(missing)} keys that no reader holds at {self.data_root}, first {missing[0]!r}.")
+        return streams
+
+    def _read_split(self, name: str, reader: Reader, split: str) -> list[tuple[Any, Any]]:
+        """The items of ``split``: the reader's own split, or with a folds table the pool items whose row names ``split``."""
+        if self._split_of is None:
+            return list(reader.iter_split(split))
+        if name not in self._pools:
+            self._pools[name] = self._pool(reader)
+        return [(key, raw) for key, raw in self._pools[name] if self._split_of.get(reader.split_key(key, raw)) == split]
+
+    def _pool(self, reader: Reader) -> list[tuple[Any, Any]]:
+        pool = list(reader.iter_pool())
+        if len({key for key, _ in pool}) != len(pool):
+            raise ValueError(f"{type(reader).__name__} holds an item key twice in its pool at {self.data_root}: a folds table needs unique keys.")
+        return pool
 
     def _base_seeds_for(self, split: str) -> list[dict[str, Any]]:
         """Reader/join seeds before plan-stage reshapes alter item granularity."""
@@ -589,12 +614,14 @@ class TeiaDataModule(LightningDataModule):
         kept, dropped = self._inference_graph()
         readers = [rec for rec in self._readers if rec.name in kept]
         nodes = {rec.name: self._fresh_reader(rec, root) for rec in readers}
-        layout = not root.is_file() and nodes[readers[0].name].has_layout()
+        if src is not None:
+            self._split_of, self._pools = None, {}
+        layout = self._split_of is not None or (not root.is_file() and nodes[readers[0].name].has_layout())
         if not layout and splits:
             raise ValueError(f"--split selects splits of a training layout, and {root} holds bare instances.")
         if layout and (unknown := sorted(set(splits or []) - set(_SPLITS))):
             raise ValueError(f"unknown splits {unknown}; a training layout has {list(_SPLITS)}.")
-        groups = [(split, {rec.name: nodes[rec.name].iter_split(split) for rec in readers}) for split in (splits or _SPLITS)] if layout else [
+        groups = [(split, {rec.name: self._read_split(rec.name, nodes[rec.name], split) for rec in readers}) for split in (splits or _SPLITS)] if layout else [
             (None, {rec.name: nodes[rec.name].iter_instances(root) for rec in readers})
         ]
         join = self._join_record
@@ -609,7 +636,7 @@ class TeiaDataModule(LightningDataModule):
                 for rec, (_, raw) in zip(readers, raws):
                     _assign(seed, seed_keys[rec.name], raw)
                 seeds.append(seed)
-                sources.append({"source": primary.source_of(*raws[0])} | ({"split": split} if split else {}))
+                sources.append({"source": primary.source_of(*raws[0])} | ({"split": split} if split else {}) | ({"fold": self.fold} if self.fold is not None and self._split_of is not None else {}))
         if not seeds:
             raise ValueError(f"{root} holds no input that {type(primary).__name__} reads.")
         for rec in [r for r in self._plan_reshape_records if r.name in kept]:

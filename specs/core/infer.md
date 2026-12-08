@@ -35,15 +35,16 @@ Walk-through: teia loads the saved config, replays overrides, forces fp32 unless
 teia infer --run-dir R [--src <training layout | file | folder>] [--split S ...] [--dst D] [--render] [overrides...]
 ```
 
-- `--src` resolves from the current directory. Without it, inference reads the run's `data_root` as its training layout.
+- `--src` resolves from the current directory. Without it, inference reads the run's `data_root` as its training layout, through its `folds` table when it has one: the pool split by column `fold_<runtime.fold>` (or `split`), so `--split test` over a fold group predicts every held-out fold. With `--src` the table is ignored, since its keys name items of the training pool; `folds=<table>` as an override reads the pool through another table.
 - A training layout is read split by split, every split by default; a repeatable `--split` restricts it. A split outside `train`, `val`, `test` fails fast.
 - Bare instances refuse `--split`.
 - `--dst` (alias of `--output-dir`) defaults to `<run-dir>/infer/<src name>`, or `<run-dir>/infer/data_root` without `--src`.
 - Inference runs in fp32 (`trainer.precision=32-true`) unless the overrides set `trainer.precision`.
+- `--run-dir` may be a group ([runtime](runtime.md#cross-validated-runs)): every run of it predicts in turn. `--src` and `--dst` may interpolate `${runtime.fold}` and `${runtime.seed}`, resolved against each run's composed runtime. A `--dst` without them receives each run at its place in the group (`D/fold_<k>/rep_<j>`), and without `--dst` each run writes its own default.
 
 ### Outputs
 
-- `predictions.jsonl`: one line per input, in predict order, holding `source`, `split` (training layout only) and every `capture.*` atom of that input in the original coordinates.
+- `predictions.jsonl`: one line per input, in predict order, holding `source`, `split` (training layout only), `fold` (folds table only) and every `capture.*` atom of that input in the original coordinates.
 - `infer.yaml`: the run directory, checkpoint, `src`, `splits`, the number of inputs and `meta.class_names`.
 - `render/` with `--render` only: what each writer node writes. Writers receive one value per input for every `capture.*`, `batch.*` and `item.*` key their `in` names (a ragged atom as that input's instances, an `item.*` key from the input's deterministic item workspace), plus `meta.*`.
 

@@ -1,6 +1,4 @@
 _target_: teia.node.data.reader.csv.CsvRows
 split_controls:
-  seed: ${runtime.split_seed}
-  n_folds: ${runtime.n_folds}
-  fold: ${runtime.fold}
+  seed: 42
   stratify_by: null

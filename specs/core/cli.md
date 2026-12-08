@@ -49,7 +49,7 @@ Walk-through: `teia train` composes, instantiates the datamodule and module, per
 - `config tree` prints the config-group directory tree merged across all layers, each entry tagged with the layers that provide it. `--node-only` drops options, `--level` caps depth and `--root` scopes a subtree.
 - `config explain` composes once with all overrides and once per group-level override removed (`task=`, `<graph>module=`), then diffs `hydra.runtime.choices` to attribute each changed group to the override that set it. A mount swap (`node/net/encoder@netmodule.encoder=x`) only composes on top of the module that mounts it, so it is left out of those recompositions and attributed to `CLI`.
 - `config lint` checks that every `node/*` leaf has no `# @package` header and no `in`/`out`, that no module carries a `_target_`, that every task preset follows [task](task.md#constraints), and that every data and net module lives under a `<graph>module/<task>/` folder with a matching `task/<task>.yaml` (an evalmodule lives under `evalmodule/<family>/`).
-- `train` with `runtime.n_runs` above 1 runs the train stage once per replica into a group directory, then writes the aggregate report ([runtime](runtime.md#replicated-runs)). With `runtime.n_folds` above 1 it runs one fold per `fold_<i>` member, each a group when `n_runs` is above 1 ([runtime](runtime.md#cross-validated-runs)).
+- `train` with `runtime.n_runs` above 1 runs the train stage once per replica into a group directory, then writes the aggregate report ([runtime](runtime.md#replicated-runs)). With a `folds` table of `fold_*` columns it runs every fold as `fold_<k>/rep_<j>`, or only `runtime.fold` ([runtime](runtime.md#cross-validated-runs)). A call on an existing group resumes it, and `--from-run-dir <group>` continues a group member by member ([runtime](runtime.md#resuming-and-partial-groups)).
 - `sweep` splits the overrides into a baseline and dimensions and trains one run or group per trial, scoring each on `sweep.objective` ([sweep](sweep.md)).
 - `train` composes (fresh or continued), persists the overlay plus `composed.yaml`, `overrides.yaml` and `hydra.yaml`, trains, optionally chains test and eval, and exports only when config or `--export` enables it.
 - `eval` rebuilds one run's `eval/`, reduces a group into its `eval/`, or, with several arms, an experiment or a sweep, runs the `compare/` nodes across them ([eval](eval.md#teia-eval)). It reads each run's snapshot and capture store, and `evalmodule` overrides apply, so a new plot can be added to an old run without retraining.
@@ -63,6 +63,10 @@ teia train task=vision-cls netmodule=vision-cls/mlp_pets
 teia train task=vision-cls netmodule=vision-cls/mlp_pets node/net/encoder@netmodule.encoder=mlp_tabular
 teia train --from-run-dir runs/.../head-warmup --from-run-weights best netmodule.encoder.freeze=false
 teia infer --run-dir runs/... --src photo.jpg --render
+teia train task=vision-cls data_root=/ds/pets folds=folds.csv runtime.n_runs=3
+teia train --from-run-dir runs/.../warmup --run-name finetune netmodule.encoder.freeze=false
+teia infer --run-dir runs/.../finetune --split test
+teia infer --run-dir runs/.../finetune --src '/ds/proposals/s${runtime.seed}/fold${runtime.fold}' --dst 'preds/s${runtime.seed}/fold${runtime.fold}'
 teia export --run-dir runs/... export.output_dir=/tmp/bundle
 ```
 
@@ -71,5 +75,5 @@ teia export --run-dir runs/... export.output_dir=/tmp/bundle
 - The CLI MUST NOT bypass Hydra composition.
 - `teia train` is the only stage that may boot from live project config or a parent snapshot. `--from-run-dir` MUST be mutually exclusive with `--project-dir` and `--config-dir`.
 - `test`, `infer` and `export` MUST NOT compose from the live project tree when `--run-dir` is provided.
-- `--from-run-dir` MUST be rejected when `runtime.n_runs` is above 1.
+- `--from-run-dir <group>` MUST continue every run of the group into the same place of a new group, and `--from-run-dir <run>` MUST continue one run.
 - `teia train` MUST run post-train test and the eval graph when a test split exists, unless disabled by config or CLI. Post-train export runs only when enabled by config or `--export`.

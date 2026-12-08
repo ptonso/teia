@@ -13,7 +13,7 @@ def reduce(results: list[dict[str, Any]], *, siblings: bool = True) -> dict[str,
     """Fold one ``results`` mapping per group member (replica or fold) into one mapping with the keys of member 0.
 
     A reduced dict keeps the shape of one member's result and adds ``<field>_std`` (ddof=1) and
-    ``<field>_values`` siblings, plus ``n_runs`` (the member count) on each top-level result. With
+    ``<field>_values`` siblings, plus ``n_members`` (the member count) on each top-level result. With
     ``siblings=False`` it keeps only the means, which is the shape the next group level reduces.
     """
     if not results:
@@ -23,7 +23,7 @@ def reduce(results: list[dict[str, Any]], *, siblings: bool = True) -> dict[str,
     if siblings:
         for value in reduced.values():
             if isinstance(value, dict):
-                value["n_runs"] = len(results)
+                value["n_members"] = len(results)
     return reduced
 
 

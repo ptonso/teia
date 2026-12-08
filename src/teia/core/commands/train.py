@@ -6,7 +6,8 @@ from pathlib import Path
 from teia.core.commands._runtime import add_train_runtime_args, dump_cfg
 from teia.core.runtime.composer import compose_overlay_config, compose_run_config_tree
 from teia.core.runtime.engine import train_project
-from teia.core.runtime.group import is_grouped, train_group
+from teia.core.runtime.group import continue_group, is_grouped, train_group
+from teia.core.runtime.group_descriptor import is_group_dir
 from teia.core.runtime.validate import validate_folds, validate_n_runs
 
 
@@ -58,19 +59,12 @@ def run(args: argparse.Namespace) -> int:
             )
         return dump_cfg(args.cfg, composed, hydra_payload)
 
-    if _grouped(project_dir=project_dir, config_dir=config_dir, from_run_dir=from_run_dir, overrides=overrides):
-        if from_run_dir is not None:
-            raise ValueError("--from-run-dir cannot be used with runtime.n_runs or runtime.n_folds above 1.")
-        train_group(
-            project_dir=project_dir,
-            config_dir=config_dir,
-            overrides=overrides,
-            run_name=args.run_name,
-            checkpoint=args.checkpoint,
-            skip_post_test=args.skip_post_test,
-            skip_report=args.skip_report,
-            skip_export=args.skip_export,
-        )
+    group_args = dict(run_name=args.run_name, checkpoint=args.checkpoint, skip_post_test=args.skip_post_test, skip_report=args.skip_report, skip_export=args.skip_export)
+    if from_run_dir is not None and is_group_dir(from_run_dir):
+        continue_group(from_group=from_run_dir, overrides=overrides, from_run_weights=args.from_run_weights, **group_args)
+        return 0
+    if from_run_dir is None and _grouped(project_dir=project_dir, config_dir=config_dir, overrides=overrides):
+        train_group(project_dir=project_dir, config_dir=config_dir, overrides=overrides, **group_args)
         return 0
 
     train_project(
@@ -88,11 +82,8 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 
-def _grouped(*, project_dir: Path | None, config_dir: Path | None, from_run_dir: Path | None, overrides: list[str]) -> int:
-    if from_run_dir is not None:
-        composed, *_ = compose_run_config_tree(run_dir=from_run_dir, overrides=overrides)
-    else:
-        composed, _ = compose_overlay_config(project_dir=project_dir, config_dir=config_dir, overrides=overrides)
+def _grouped(*, project_dir: Path, config_dir: Path | None, overrides: list[str]) -> bool:
+    composed, _ = compose_overlay_config(project_dir=project_dir, config_dir=config_dir, overrides=overrides)
     validate_n_runs(composed)
     validate_folds(composed)
-    return is_grouped(composed["runtime"])
+    return is_grouped(composed, project_dir)

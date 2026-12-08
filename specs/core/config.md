@@ -71,12 +71,10 @@ Read by `teia sweep` ([sweep](sweep.md)) and ignored by every other command.
 ```yaml
 runtime:
   n_runs: 1       # int >= 1; above 1, `teia train` trains the config n_runs times into one group
-  n_folds: 1      # int >= 1; above 1, `teia train` trains one run per fold of the train+val pool
-  fold: null      # unset, or the index in [0, n_folds) of the one fold to train
-  split_seed: 42  # seeds the fold assignment, independent of runtime.seed
+  fold: null      # unset, or the index of the one fold of the folds table to train
 ```
 
-Replica `i` trains with `runtime.seed` plus `i` ([runtime](runtime.md#replicated-runs)). Fold `i` trains with `runtime.fold=i` ([runtime](runtime.md#cross-validated-runs)). The keys are ordinary overrides, so `teia train runtime.n_runs=5 runtime.n_folds=5` works, and they are saved in `overrides.yaml` like any other. Frame readers take their `split_controls` from these keys.
+Replica `j` trains with `runtime.seed` plus `j` ([runtime](runtime.md#replicated-runs)). Folds come from the data: the top-level `folds` (default `null`) names a CSV, relative to `data_root` or absolute, whose `fold_0 ... fold_<K-1>` columns split the pool at `data_root` per fold, or whose one `split` column splits it for one run ([datamodule](datamodule.md#folds)). Each fold trains with `runtime.fold=k`, which selects column `fold_<k>` ([runtime](runtime.md#cross-validated-runs)). Any value may interpolate `${runtime.fold}` and `${runtime.seed}`. The keys are ordinary overrides, saved in `overrides.yaml` like any other.
 
 ### Node leaves
 
@@ -181,4 +179,4 @@ It never duplicates the package tree. `teia train` snapshots only the project ov
 - A `key=value` override whose dotted key is absent from the composed config emits a `UserWarning` (typo guard).
 - `data=`, `data_dir=` and path-valued module selections MUST fail before composition with a `data_root=` hint.
 - `runtime.n_runs` MUST be an integer of at least 1, and any other value MUST raise before training starts.
-- `runtime.n_folds` MUST be an integer of at least 1 and `runtime.fold` MUST be unset or an index below `n_folds`, and any other value MUST raise before training starts.
+- `runtime.fold` MUST be unset or the index of a `fold_*` column of the folds table, and any other value MUST raise before training starts.

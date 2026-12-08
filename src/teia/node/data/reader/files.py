@@ -60,6 +60,15 @@ class FilesReader(Reader, IndexCacheMixin):
     def source_of(self, key: Any, raw: Any) -> str:
         return str(raw)
 
+    def iter_pool(self) -> Iterable[tuple[Any, Any]]:
+        """The split folders' files, or the files under ``<root>/<subdir>`` of a pool with no split folder."""
+        if any(self._split_dir(split) is not None for split in ("train", "val", "test")):
+            yield from super().iter_pool()
+            return
+        for path in sorted((self._root() / self.subdir).glob(self.glob)):
+            if path.is_file():
+                yield path.stem, str(path)
+
     def iter_split(self, split: str) -> Iterable[tuple[Any, Any]]:
         directory = self._split_dir(split)
         if directory is None:

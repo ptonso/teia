@@ -136,7 +136,7 @@ def _train_trial(project_dir: Path, config_dir: Path | None, overrides: list[str
         skip_export=True,
         parent_dir=sweep_dir,
     )
-    if is_grouped(config["runtime"]):
+    if is_grouped(config, project_dir):
         train_group(**common)
     else:
         train_project(**common)

@@ -46,31 +46,42 @@ A fresh train resolves `run_dir` as `runs_root` joined with the slugs of `run_pa
 
 ### Replicated runs
 
-With `runtime.n_runs` above 1 and no free folds (see [cross-validated runs](#cross-validated-runs)), `teia train` resolves one group directory through the usual run-parts rules, then trains replica `i` in `<group>/rep_<i>` with the override `runtime.seed=<base seed + i>`, a concrete integer. The base seed is the composed `runtime.seed`. Each replica is a complete run (its own snapshot, `run.yaml`, checkpoints, capture store and post-train report), so `test`, `infer`, `export` and `eval` accept a `rep_i` unchanged. After the last replica, the group writes `group.yaml` and its aggregate report ([eval](eval.md#group-reduction)), unless the report is skipped.
+With `runtime.n_runs` above 1 and no folds table of `fold_*` columns, `teia train` resolves one group directory through the usual run-parts rules, then trains replica `j` in `<group>/rep_<j>` with the override `runtime.seed=<base seed + j>`, a concrete integer. The base seed is the composed `runtime.seed`. Each replica is a complete run (its own snapshot, `run.yaml`, checkpoints, capture store and post-train report), so `test`, `infer`, `export` and `eval` accept a `rep_j` unchanged. Once every member has finished, the group writes its aggregate report ([eval](eval.md#group-reduction)), unless the report is skipped.
 
-With `n_runs` equal to 1 and no free folds no group exists and the run directory is the one described by the run layout.
+With `n_runs` equal to 1, no `runtime.fold` and no `fold_*` table, no group exists and the run directory is the one described by the run layout.
 
 ```
 <group>/
-  group.yaml         n_runs, n_folds, fold, base seed, split seed, member names, status
+  group.yaml         members, n_runs, n_folds, base_seed, data_root, folds, config_hash, status
   rep_0/ ... rep_<n-1>/
   eval/              the aggregate report
 ```
 
 ### Cross-validated runs
 
-With `runtime.n_folds` above 1 and `runtime.fold` unset, `teia train` trains fold `i` in `<group>/fold_<i>` with the override `runtime.fold=<i>`. With `n_runs` equal to 1 a fold is a run. With `n_runs` above 1 a fold is a group of `rep_<j>` replicas, written by the same routine. The replica seed is the base seed plus `j` in every fold, so the folds differ only in data. Setting `runtime.fold` to an index trains that one fold as an ordinary run (or replica group), which lets a scheduler dispatch folds in parallel.
+Folds come from the data. A `folds` table with `fold_0 ... fold_<K-1>` columns ([datamodule](datamodule.md#folds)) makes `teia train` write a fold group over the pool at `data_root`: replica `j` of fold `k` trains in `<group>/fold_<k>/rep_<j>` with `runtime.fold=<k>` and `runtime.seed=<base seed + j>`. A fold always holds its replicas, also with `n_runs` equal to 1, so a group can grow replicas later. The replica seed is the same in every fold, so the folds differ only in data. Teia never makes or changes a split.
 
-The fold assignment is a function of the pool, `runtime.split_seed` and the reader's `stratify_by`, and never of `runtime.seed` ([datamodule](datamodule.md#folds)). The test rows are fixed and never rotate. `runtime.split_seed` is the repeated-CV knob: a different value draws a different partition, and it is a `teia sweep` dimension.
+`runtime.fold=<k>` selects the table's column `fold_<k>` in every stage, so `test`, `infer` and `export` of a member read its fold. Any config value may interpolate `${runtime.fold}` and `${runtime.seed}` to pick a per-fold or per-seed input (a proposals file, a checkpoint). `folds` itself may interpolate `${runtime.seed}` when the prep writes one table per seed (`folds_s${runtime.seed}.csv`); the fold count is read from the table of the base seed.
 
 ```
 <group>/
-  group.yaml         members fold_0 ... fold_<k-1>
-  fold_0/            a run, or a group of rep_0 ... when n_runs > 1
-  eval/              reduced over folds
+  group.yaml         members fold_0 ... fold_<K-1>, n_runs, n_folds, base_seed, data_root, folds, config_hash, status
+  fold_<k>/
+    group.yaml       members rep_0 ... rep_<n-1>, fold
+    rep_<j>/         a run
+    eval/            fold k, reduced over its replicas
+  eval/              the experiment, reduced over folds; pooled/ and folds/ (see eval/reducer)
 ```
 
-`artifacts/run.yaml` of every run records `seed`, `fold` and `split_seed`, so no consumer parses a directory name.
+`artifacts/run.yaml` of every run records `seed`, `fold`, `folds` and `folds_hash` (a hash of the table's content), so no consumer parses a directory name and two runs are known to share splits.
+
+### Resuming and partial groups
+
+The group directory is the run directory of the call, without the `_2` suffix: a call on an existing group resumes it. A member whose `run.yaml` is `ok` with the `train` stage (and `test` unless the post-train test is skipped) is kept. Any other member directory is removed and trained again from scratch. A larger `n_runs` adds replicas, and `n_runs` never shrinks a group. `runtime.fold=<k>` with a folds table trains only `fold_<k>`, into the same group, so several jobs can train the folds of one group in parallel and a later call without `runtime.fold` completes it. `group.yaml` records `config_hash`, a hash of the call's overrides without `runtime.fold` and `runtime.n_runs`; a call with other overrides on an existing group raises. A group is `ok` once every member is, and only then writes its aggregate report.
+
+### Continuing a group
+
+`teia train --from-run-dir <group>` writes a new group of the same shape and continues every run from the run at the same place (`fold_k/rep_j` from `fold_k/rep_j`), as `--from-run-dir <run>` does for one run, with the call's overrides on top. It resumes like a fresh group. `--from-run-dir` on a member run continues that run alone, as an ordinary run.
 
 ### Checkpoint selection
 
@@ -104,12 +115,11 @@ Deterministic behavior is runtime-wide. `runtime.determinism.mode` applies to al
 - The engine MUST NOT hold the module or datamodule alive for the eval pass. Eval nodes read the capture store, never live objects.
 - Fallback checkpoint search MUST exclude `export/` and `infer/`.
 - A run with `trainer.enable_checkpointing=false` MUST still complete fit, the post-train test and the eval graph, and MUST record its checkpoint paths as `null`.
-- A group directory MUST hold only `group.yaml`, `eval/` and `rep_<i>/` or `fold_<i>/` directories, and a member MUST NOT read another member's files.
+- A group directory MUST hold only `group.yaml`, `eval/` and `rep_<i>/` or `fold_<i>/` directories, and a member MUST NOT read another member's files. A fold group MUST nest its replicas (`fold_<k>/rep_<j>`), also for one replica.
 - Replica seeds MUST be distinct, and the seed of replica `i` MUST be the base seed plus `i`.
 - A failed member MUST stop the group and MUST NOT leave a `group.yaml` with status `ok`.
-- `runtime.n_folds` MUST be an integer of at least 1 and `runtime.fold` MUST be unset or an integer in `[0, n_folds)`. Both raise before training starts.
-- `runtime.n_folds` above 1 MUST be rejected when a datamodule reader has `supports_folds` false (layout-fixed splits).
-- Every fold MUST see the same test rows, and the val folds MUST be disjoint and cover the train+val pool.
-- `--from-run-dir` MUST be rejected when `n_runs` or free folds make the train a group.
+- `runtime.fold` MUST be unset or the index of a `fold_*` column of the folds table, and raises before training starts otherwise, as does a `runtime.fold` without such a table.
+- Teia MUST NOT derive, change or check the content of a split. The folds are the project's.
+- Resuming a group MUST keep every finished member untouched and MUST refuse a call whose overrides (without `runtime.fold` and `runtime.n_runs`) differ from the group's.
 - Optional dependency checks are lazy: only the encountered non-core target closure is validated before stage build, and suggestions are enriched only after a dependency-shaped failure.
 - Instantiation errors MUST include the dotted config path and the attempted `_target_`. A hook object that is neither callable nor exposes `run()` emits a `UserWarning` and is skipped.

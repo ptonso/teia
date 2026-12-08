@@ -32,7 +32,7 @@ class Arm:
     name: str
     source: EvalSource
     sample: dict[str, list[float]]
-    fold_seeds: dict[int, int]
+    folds: dict[int, frozenset[str]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,9 +71,14 @@ def leaf_runs(source: EvalSource) -> list[EvalSource]:
     return [source] if source.kind() == "run" else [run for member in source.members() for run in leaf_runs(member)]
 
 
-def _fold_seeds(source: EvalSource) -> dict[int, int]:
-    descriptors = [run.descriptor() for run in leaf_runs(source)]
-    return {int(d["fold"]): int(d["split_seed"]) for d in descriptors if d.get("fold") is not None}
+def _folds(source: EvalSource) -> dict[int, frozenset[str]]:
+    """Each fold index of the arm with the content hashes of the folds tables its runs read (one per seed when the
+    table depends on it)."""
+    folds: dict[int, set[str]] = {}
+    for descriptor in (run.descriptor() for run in leaf_runs(source)):
+        if descriptor.get("fold") is not None:
+            folds.setdefault(int(descriptor["fold"]), set()).add(str(descriptor["folds_hash"]))
+    return {fold: frozenset(tables) for fold, tables in folds.items()}
 
 
 def _sample(summary: Any, metric: str) -> list[float]:
@@ -85,7 +90,7 @@ def _sample(summary: Any, metric: str) -> list[float]:
 
 def read_arms(sources: Sequence[EvalSource], metrics: Sequence[str], baseline: str | None) -> list[Arm]:
     """One arm per source with the baseline first, the others in input order. The default baseline is the arm named ``baseline``, else the first source."""
-    arms = [Arm(run_id(s), s, {m: _sample(s.summary(), m) for m in metrics}, _fold_seeds(s)) for s in sources]
+    arms = [Arm(run_id(s), s, {m: _sample(s.summary(), m) for m in metrics}, _folds(s)) for s in sources]
     names = [arm.name for arm in arms]
     if len(set(names)) != len(names):
         raise ValueError(f"arm names must be unique, got {names}.")
@@ -129,10 +134,10 @@ def mean_band(source: EvalSource, column: str, *, interval: str, confidence: flo
 
 
 def delta_vs_baseline(arm: Arm, baseline: Arm, metric: str, confidence: float) -> Delta | None:
-    """The paired difference when both arms share their folds and ``split_seed``, else the Welch difference. None without data."""
+    """The paired difference when both arms share their folds and folds tables, else the Welch difference. None without data."""
     a, b = arm.sample[metric], baseline.sample[metric]
     if not a or not b:
         return None
-    if len(a) == len(b) and is_paired(arm.fold_seeds, baseline.fold_seeds):
+    if len(a) == len(b) and is_paired(arm.folds, baseline.folds):
         return paired_delta(a, b, confidence=confidence)
     return welch_delta(a, b, confidence=confidence)

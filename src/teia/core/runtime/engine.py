@@ -27,6 +27,7 @@ from teia.core.capture.callback import CaptureCallback
 from teia.core.eval.graph import build_eval_graph, discover_node_entries
 from teia.core.eval.runner import required_splits, run_offline_eval, split_evalmodule
 from teia.core.capture.walltime import WalltimeCallback
+from teia.core.datamodule.folds import folds_path
 from teia.core.runtime.run_descriptor import finish_run_stage, start_run_descriptor
 from teia.core.runtime.composer import (
     compose_overlay_config,
@@ -294,6 +295,7 @@ def infer_project(
     )
     if src is not None:
         config["data_root"] = str(src)  # the training data may be gone; the fitted state comes from the run's artifacts
+        config["folds"] = None  # the table names items of the training pool, never of another source
     datamodule_obj, module_obj = _instantiate_stage(config, context, selected_checkpoint)
     if not isinstance(datamodule_obj, InferenceBindable):
         raise RuntimeError(f"datamodule {type(datamodule_obj).__name__} cannot be rewired for inference (no bind_inference).")
@@ -989,6 +991,14 @@ def _prepare_datamodule_config(config: dict[str, Any], project_dir: Path, run_di
         if resolved_data_root.is_file():
             resolved_data_root = resolved_data_root.parent
         datamodule_config["data_root"] = str(resolved_data_root)
+    table = folds_path(config, project_dir)
+    if table is not None:
+        if not _callable_accepts_kwarg(target, "folds"):
+            raise ValueError(f"Configured datamodule target {target!r} does not accept `folds`.")
+        if not table.is_file():
+            raise FileNotFoundError(f"folds table does not exist: {table} (configured as {config['folds']!r}, relative to data_root).")
+        datamodule_config["folds"] = str(table)
+        datamodule_config["fold"] = (config.get("runtime") or {}).get("fold")
     return datamodule_config
 
 
