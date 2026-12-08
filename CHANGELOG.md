@@ -22,6 +22,9 @@ Versioning rules: [specs/stability](specs/stability.md).
 - `OverlayWriter` renders vision predictions (boxes, rotated boxes, polygons, keypoints, class captions, mask tint), wired in the vision-cls, det, inst-seg, pose, obb and sem-seg datamodules. The tabular datamodules wire `CsvWriter` with `item.row`, so the render holds features, targets and predictions.
 - The export bundle's `runtime/run.py --src <file|folder> --dst D` predicts files, CSV rows or JSONL payloads into a `predictions.jsonl` with `source`.
 - The `experiments` guide of the teia skill teaches the hypothesis, varied factor and controls triple, the `project`/`experiment`/run naming, and when to use replicas, folds, a sweep or scripted variants.
+### Fixed
+
+- Listing a reader's files follows linked folders, so a dataset of linked split folders reads every file.
 
 ## 0.2.0 - 2026-10-27
 

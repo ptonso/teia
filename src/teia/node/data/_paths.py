@@ -12,6 +12,7 @@ Description:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -46,10 +47,9 @@ def resolve_root(root: str | Path | None, *, data_root: str | Path | None, proje
 
 
 def iter_files(root: Path, extensions: set[str]) -> list[Path]:
-    """Sorted files under ``root`` (recursive) whose suffix is in ``extensions``."""
-    if not root.exists():
-        return []
-    return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in extensions)
+    """Sorted files under ``root`` (recursive, through linked folders, so a fold of linked split folders reads) whose
+    suffix is in ``extensions``."""
+    return sorted(Path(folder) / name for folder, _, names in os.walk(root, followlinks=True) for name in names if Path(name).suffix.lower() in extensions)
 
 
 def iter_images(root: Path) -> list[Path]:
