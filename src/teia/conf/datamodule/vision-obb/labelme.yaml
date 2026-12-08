@@ -13,6 +13,7 @@ defaults:
   - /node/data/collate@col_ori_shape: list_field
   - /node/data/collate@col_ratio_pad: list_field
   - /node/data/collate@col_path: list_field
+  - /node/data/writer@overlay: overlay_writer
   - _self_
 
 jsons:
@@ -69,3 +70,5 @@ col_path:
   stage: batch
 batch_size: 64
 image_size: ${netmodule.input.image_size}
+overlay:
+  in: [item.img_path, capture.det.boxes, capture.det.score, capture.det.category, meta.class_names]

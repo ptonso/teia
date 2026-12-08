@@ -12,5 +12,5 @@ def write_predictions_jsonl(path: str | Path, records: Iterable[dict[str, Any]])
     ensure_dir(target.parent)
     with target.open("w", encoding="utf-8") as handle:
         for record in records:
-            handle.write(json.dumps(record, sort_keys=True) + "\n")
+            handle.write(json.dumps(record) + "\n")
     return target

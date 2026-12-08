@@ -14,7 +14,7 @@ from teia.base.protocols import (
     ArtifactPersistable,
     BatchMetaSource,
     TeiaStageModule,
-    InferSourceBindable,
+    InferenceBindable,
     NativeStageRunner,
     TaskMetadataReady,
 )
@@ -279,19 +279,25 @@ def infer_project(
     overrides: list[str] | None = None,
     checkpoint: str | None = None,
     output_dir: str | Path | None = None,
-    src: str | Path | None = None,
+    src: Path | None = None,
+    splits: list[str] | None = None,
+    render: bool = False,
 ) -> dict[str, Any]:
+    """Predict ``src`` (the run's ``data_root`` when ``None``) in fp32 unless ``trainer.precision`` is overridden
+    (specs/core/infer.md). The output defaults to ``<run-dir>/infer/<src name>``."""
+    overrides = list(overrides or [])
+    if not any(item.split("=", 1)[0].lstrip("+~") == "trainer.precision" for item in overrides):
+        overrides.append("trainer.precision=32-true")
+    default_dir = Path(run_dir).resolve() / "infer" / (src.name if src is not None else "data_root")
     config, context, selected_checkpoint = _open_snapshot_stage(
-        stage="infer", run_dir=run_dir, overrides=overrides, output_dir=output_dir, checkpoint=checkpoint
+        stage="infer", run_dir=run_dir, overrides=overrides, output_dir=output_dir or default_dir, checkpoint=checkpoint
     )
-    datamodule_obj, module_obj = _instantiate_stage(config, context, selected_checkpoint)
     if src is not None:
-        if not isinstance(datamodule_obj, InferSourceBindable):
-            raise RuntimeError(
-                f"--src is not supported by datamodule {type(datamodule_obj).__name__}: "
-                "no bind_infer_source hook."
-            )
-        datamodule_obj.bind_infer_source(src)
+        config["data_root"] = str(src)  # the training data may be gone; the fitted state comes from the run's artifacts
+    datamodule_obj, module_obj = _instantiate_stage(config, context, selected_checkpoint)
+    if not isinstance(datamodule_obj, InferenceBindable):
+        raise RuntimeError(f"datamodule {type(datamodule_obj).__name__} cannot be rewired for inference (no bind_inference).")
+    datamodule_obj.bind_inference(src, splits)
     context["report_checkpoint"] = selected_checkpoint
     context["result"] = _with_dependency_context(
         config,
@@ -302,6 +308,9 @@ def infer_project(
         module=module_obj,
         checkpoint=selected_checkpoint,
         output_dir=Path(context["infer_dir"]),
+        src=src,
+        splits=splits,
+        render=render,
     )
     _write_stage_metadata(context=context, stage="infer")
     finish_run_stage(run_dir=context["run_dir"], stage="infer", routes=_module_routes(module_obj))
@@ -486,7 +495,7 @@ def _run_lightning_stage(
         trainer_kwargs["callbacks"] = callbacks
     if loggers:
         trainer_kwargs["logger"] = loggers if len(loggers) > 1 else loggers[0]
-    if "log_every_n_steps" in trainer_kwargs:
+    if stage == "train" and "log_every_n_steps" in trainer_kwargs:
         try:
             datamodule_obj.setup("fit")
             n_batches = len(datamodule_obj.train_dataloader())

@@ -11,6 +11,7 @@ defaults:
   - /node/data/collate@col_image: stack_images
   - /node/data/collate@col_masks: semantic_masks
   - /node/data/collate@col_ori_shape: list_field
+  - /node/data/writer@overlay: overlay_writer
   - _self_
 
 imgs:
@@ -54,3 +55,5 @@ col_ori_shape:
   stage: batch
 batch_size: 16
 image_size: ${netmodule.input.image_size}
+overlay:
+  in: [item.img_path, capture.seg.mask, meta.class_names]

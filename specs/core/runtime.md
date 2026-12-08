@@ -37,7 +37,7 @@ Walk-through: every stage composes or rehydrates a config, validates it, applies
 - **train**: fresh from `project_dir/conf`, or continued from `from_run_dir/config/conf/` (replaying parent overrides). Validate `data_root`, resolve a new child run, snapshot the overlay plus `composed.yaml`, `overrides.yaml` and `hydra.yaml`, build, load the parent checkpoint when continuing, fit, resolve the downstream checkpoint, then optionally test, run the eval graph and export.
 - **test**: rehydrate the snapshot, rebuild, load the checkpoint, run the capture pass, run the eval graph.
 - **eval**: rehydrate one or more snapshots and run the eval graph offline from each run's capture store, with no model, datamodule or trainer (see [cli](cli.md)).
-- **infer**: rehydrate, rebuild the datamodule for the new input source, predict, and write `infer/predictions.jsonl` (or `<output-dir>/predictions.jsonl`) plus additive `infer/io/<io_name>/`.
+- **infer**: rehydrate in fp32, rebind the datamodule to the input source, predict, and write `infer/<src name>/predictions.jsonl` and `infer.yaml` (or under `--dst`), plus `render/` with `--render` ([infer](infer.md)).
 - **export**: rehydrate, rebuild the module, load the checkpoint, extract the inference graph and runtime metadata, and write an ONNX-first bundle.
 
 ### Run path

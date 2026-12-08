@@ -86,3 +86,5 @@ target_stack:
   in: item.target
   out: batch.target
   stage: batch
+prediction_csv:
+  in: [item.row, capture.forecast.quantiles]

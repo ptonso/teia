@@ -41,11 +41,13 @@ Every data node is constructed from flat kwargs. `in_key`, `out_key`, `phase` an
 
 ### Phases
 
-`source` (readers and engines), `preprocess` (deterministic eval transforms: decode, resize, normalize, mel, tokenize), `augment` (train-only, stochastic), `eval` (deterministic, skipped on the train path, an in-place rewrite like `augment` at stage `item`, and refused in stream mode: an eval resize the train augments replace), `target` (label parse, join, class from path), `collate`, `writer`. Export extracts the `preprocess` subgraph, inference drops `target` and `augment`, and `augment` is train-only. An `augment` transform is an in-place rewrite (`out_key` ⊆ `in_key`), so skipping it leaves the deterministic value in place.
+`source` (readers and engines), `preprocess` (deterministic eval transforms: decode, resize, normalize, mel, tokenize), `augment` (train-only, stochastic), `eval` (deterministic, skipped on the train path, an in-place rewrite like `augment` at stage `item`, and refused in stream mode: an eval resize the train augments replace), `target` (label parse, join, class from path), `collate`, `writer`. Export extracts the `preprocess` subgraph, inference drops `target` and `augment` (a kept node reading a dropped key receives `None`, so a transform whose label inputs come from `target` nodes passes `None` through, as the letterbox family does; [core/infer](../../core/infer.md#inference-graph)), and `augment` is train-only. An `augment` transform is an in-place rewrite (`out_key` ⊆ `in_key`), so skipping it leaves the deterministic value in place.
 
 ### Reader
 
 `iter_split(split) -> Iterable[(key, raw)]`. It declares `key_fn` and split resolution, and `supports_folds` (default `false`; `true` when it derives splits and can partition the train+val pool, see [core/datamodule](../../core/datamodule.md#folds)), may expose an index for caching, and emits `stream.*`. Physical layout is internal: file-per-item and container-of-items satisfy the same contract. A reader never serves a live source; that is an engine.
+
+Three hooks serve inference ([core/infer](../../core/infer.md)): `has_layout() -> bool` says whether the reader's root holds its training layout (default: any item in `train`, `val` or `test`); `iter_instances(src) -> Iterable[(key, raw)]` reads bare instances at `src` (one file or a folder of them), each `raw` shaped like a training item with every label part `None` (default: fail fast, the reader reads only its layout); `source_of(key, raw) -> str` names the input on its `predictions.jsonl` line (default `str(key)`, a path for file readers, `<file>#<row>` for rows).
 
 ### Engine
 
@@ -93,7 +95,7 @@ A transform that implements `Episodic` receives the same hooks, so per-environme
 
 ### Join
 
-`__call__(*streams) -> stream`, aligning by key with `how ∈ {inner, outer, left}` and `on: key`. Under `outer` it emits per-input `present` masks.
+`__call__(*streams) -> stream`, aligning by key with `how ∈ {inner, outer, left}` and `on: key`. Under `outer` it emits per-input `present` masks. Input `i` maps to output `i`, so inference keeps input `i` only when output `i` is needed, and a join left with one kept input passes it through.
 
 ### Reshape
 
@@ -108,7 +110,7 @@ A node that redefines item granularity. The shared base declares `payload_spec()
 
 ### Writer
 
-`__call__(pred_or_act, keys) -> materialized`. The inverse of a reader, in either the file-per-item or the container shape (class-dir tree, coco json, csv).
+`__call__(*inputs, dst) -> list[Path]`, the render of `teia infer --render` ([core/infer](../../core/infer.md#outputs)). Its `in` names `capture.*`, `batch.*`, `item.*` and `meta.*` keys, each received as one value per input (`meta.*` whole). The datamodule picks the writer, so the writer brings the modality: `OverlayWriter` draws boxes, polygons, keypoints, captions or a mask tint on each source image, `CsvWriter` writes features, targets and predictions per row, `ClassDirWriter` copies each source into its predicted class folder.
 
 ### Kernel and params
 

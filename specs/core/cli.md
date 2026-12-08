@@ -36,7 +36,7 @@ Walk-through: `teia train` composes, instantiates the datamodule and module, per
 - `teia train`: `--project-dir`, `--config-dir`, `--run-name`, `--from-run-dir`, `--from-run-weights`, `--checkpoint`, and the post-train toggles `--dry-run`, `--skip-post-test`, `--skip-report`, `--export`.
 - `teia sweep`: `--project-dir`, `--config-dir`, `--run-name` and Hydra overrides, some of them sweep expressions ([sweep](sweep.md)).
 - `teia eval`: one or more `--run-dir` (repeatable; each a run, a group directory or a sweep directory), or `--experiment <dir>` (every run, group and sweep directory inside it), `--split` (capture split, default `test`), `--output-dir` (default depends on the input, see [eval](eval.md#teia-eval)), `--compare <yaml>` (a `compare:` node map, default `core/conf/compare/default.yaml`, or `sweep.yaml` for a sweep directory).
-- `teia test`, `teia infer`, `teia export`: required `--run-dir`, plus `--checkpoint` and `--output-dir`. `test` also takes `--skip-report`. `infer` also takes `--src` (new input data) and `--dst` (prediction destination, alias of `--output-dir`, which `--dst` wins over).
+- `teia test`, `teia infer`, `teia export`: required `--run-dir`, plus `--checkpoint` and `--output-dir`. `test` also takes `--skip-report`. `infer` also takes `--src` (a training layout, one file or a folder, resolved from the current directory), a repeatable `--split`, `--render`, and `--dst` (alias of `--output-dir`, which `--dst` wins over) ([infer](infer.md#interface)).
 
 ### Behavior
 
@@ -62,7 +62,7 @@ teia train task=vision-cls data_root=/ds/pets
 teia train task=vision-cls netmodule=vision-cls/mlp_pets
 teia train task=vision-cls netmodule=vision-cls/mlp_pets node/net/encoder@netmodule.encoder=mlp_tabular
 teia train --from-run-dir runs/.../head-warmup --from-run-weights best netmodule.encoder.freeze=false
-teia infer --run-dir runs/... infer.output_dir=/tmp/preds
+teia infer --run-dir runs/... --src photo.jpg --render
 teia export --run-dir runs/... export.output_dir=/tmp/bundle
 ```
 

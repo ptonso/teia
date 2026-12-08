@@ -52,6 +52,14 @@ class FilesReader(Reader, IndexCacheMixin):
     def cache_key_parts(self) -> tuple:
         return (str(self._root()), self.subdir, self.glob, "files")
 
+    def iter_instances(self, src: Path) -> Iterable[tuple[Any, Any]]:
+        """One file, or every file under a folder that matches ``glob``, keyed by stem as in a split."""
+        for path in [src] if src.is_file() else sorted(p for p in src.rglob(self.glob) if p.is_file()):
+            yield path.stem, str(path)
+
+    def source_of(self, key: Any, raw: Any) -> str:
+        return str(raw)
+
     def iter_split(self, split: str) -> Iterable[tuple[Any, Any]]:
         directory = self._split_dir(split)
         if directory is None:

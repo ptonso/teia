@@ -25,7 +25,7 @@ from typing import Any, Iterable
 import torch
 
 from teia.base.data import Reader
-from teia.node.data._paths import iter_files, resolve_root
+from teia.node.data._paths import iter_files, iter_images, resolve_root
 from teia.node.data.reader.extension.base import ReaderExtension
 
 _SPLIT_DIRS = {"train": ("train",), "val": ("val", "valid", "validation"), "test": ("test",)}
@@ -49,6 +49,17 @@ class LabelmeReader(Reader):
 
     def _root(self) -> Path:
         return resolve_root(self.root, data_root=self.data_root, project_dir=self.project_dir)
+
+    def iter_instances(self, src: Path) -> Iterable[tuple[Any, Any]]:
+        """One image file, or every image under a folder, each ``(image_path, None, None)``. A reader with an
+        ``extension`` reads only its training layout, since the extension fields come from the annotations."""
+        if self.extension is not None:
+            raise ValueError(f"{type(self).__name__} with an extension reads only its training layout, and {src} is not one.")
+        for path in [src] if src.is_file() else iter_images(src):
+            yield str(path), (str(path), None, None)
+
+    def source_of(self, key: Any, raw: Any) -> str:
+        return str(raw[0])
 
     def iter_split(self, split: str) -> Iterable[tuple[Any, Any]]:
         root = self._root()

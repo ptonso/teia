@@ -60,4 +60,4 @@ Custom `LightningDataModule` and `LightningModule` targets, custom config groups
 - Core MUST NOT contain application- or modality-specific code, meaning no `domain` dispatch, no task-name dispatch and no concrete task contract. Component libraries MUST NOT ship a Lightning module.
 - Core MUST NOT contain a metric, plot, table or comparison implementation.
 - Core MUST be Lightning-only, with no model-owned stage runners.
-- `teia export` is ONNX-first. `teia infer` always writes a canonical prediction artifact and may also write io-specific outputs.
+- `teia export` is ONNX-first. `teia infer` always writes the canonical `predictions.jsonl` and renders the predictions on request.

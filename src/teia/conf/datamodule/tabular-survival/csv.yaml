@@ -91,3 +91,5 @@ event_stack:
   in: item.event
   out: batch.event
   stage: batch
+prediction_csv:
+  in: [item.row, capture.survival.risk]

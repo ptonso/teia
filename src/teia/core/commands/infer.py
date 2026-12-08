@@ -17,13 +17,20 @@ def register_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPars
     add_snapshot_runtime_args(parser)
     parser.add_argument(
         "--src",
-        help="New input data (folder or single file) to run inference over. Read through the "
-        "trained IO; the model's schema/preprocess-state stay anchored to the run.",
+        help="Input to predict: a training layout the run's reader reads, one file, or a folder of files. "
+        "Default: the run's data_root. Relative paths resolve from the current directory.",
     )
     parser.add_argument(
+        "--split",
+        action="append",
+        dest="splits",
+        help="Split of a training layout to predict. Repeatable; default every split.",
+    )
+    parser.add_argument("--render", action="store_true", help="Also run the datamodule's writer nodes into <dst>/render/.")
+    parser.add_argument(
         "--dst",
-        help="Destination directory for the native prediction mirror + predictions.jsonl "
-        "(alias of --output-dir; --dst wins if both are given).",
+        help="Destination of predictions.jsonl, infer.yaml and render/ (alias of --output-dir; --dst wins). "
+        "Default: <run-dir>/infer/<src name>.",
     )
     parser.set_defaults(_teia_handler=run)
     return parser
@@ -42,6 +49,8 @@ def run(args: argparse.Namespace) -> int:
         overrides=list(args.overrides),
         checkpoint=args.checkpoint,
         output_dir=Path(output_dir).resolve() if output_dir else None,
-        src=args.src,
+        src=Path(args.src).resolve() if args.src else None,
+        splits=args.splits,
+        render=args.render,
     )
     return 0

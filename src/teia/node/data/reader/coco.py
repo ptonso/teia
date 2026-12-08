@@ -27,7 +27,7 @@ from typing import Any, Iterable
 import torch
 
 from teia.base.data import Reader
-from teia.node.data._paths import resolve_root
+from teia.node.data._paths import iter_images, resolve_root
 from teia.node.data.reader.extension.base import ReaderExtension
 
 
@@ -61,6 +61,17 @@ class CocoReader(Reader):
     def _label(self, category: dict[str, Any]) -> str:
         label = category[self.label_from]
         return label if self.class_map is None else self.class_map[label]
+
+    def iter_instances(self, src: Path) -> Iterable[tuple[Any, Any]]:
+        """One image file, or every image under a folder, each ``(image_path, None, None)``. A reader with an
+        ``extension`` reads only its training layout, since the extension fields come from the annotations."""
+        if self.extension is not None:
+            raise ValueError(f"{type(self).__name__} with an extension reads only its training layout, and {src} is not one.")
+        for path in [src] if src.is_file() else iter_images(src):
+            yield str(path), (str(path), None, None)
+
+    def source_of(self, key: Any, raw: Any) -> str:
+        return str(raw[0])
 
     def iter_split(self, split: str) -> Iterable[tuple[Any, Any]]:
         if split not in self.annotations:

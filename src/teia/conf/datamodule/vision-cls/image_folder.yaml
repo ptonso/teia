@@ -6,6 +6,7 @@ defaults:
   - /node/data/transform@normalize: normalize_image
   - /node/data/collate@col_image: stack_images
   - /node/data/collate@col_cls: class_labels
+  - /node/data/writer@overlay: overlay_writer
   - _self_
 
 batch_size: 64
@@ -34,3 +35,5 @@ col_cls:
   in: item.cls
   out: batch.cls
   stage: batch
+overlay:
+  in: [item.img_path, capture.cls.label, meta.class_names]

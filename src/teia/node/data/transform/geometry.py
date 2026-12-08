@@ -85,6 +85,8 @@ def letterbox_boxes(
 
 
 class _LetterboxBase(Transform):
+    """Letterbox family: a label input of ``None`` (inference, where target nodes are dropped) comes out ``None``."""
+
     def __init__(self, *, size: int | tuple[int, int] | None = None, fill: int = 114, scaleup: bool = True) -> None:
         self._size = size
         self.fill = int(fill)
@@ -125,24 +127,24 @@ class Letterbox(_LetterboxBase):
     canvas, item.ratio_pad ``((r,r),(padw,padh))``, item.ori_shape)``.
     """
 
-    def __call__(self, image: torch.Tensor, boxes: torch.Tensor) -> tuple[Any, ...]:
+    def __call__(self, image: torch.Tensor, boxes: torch.Tensor | None) -> tuple[Any, ...]:
         canvas, restore = type(self).kernel(image, self.params())
         (r, _), (left, top) = restore["ratio_pad"]
         h0, w0 = restore["ori_shape"]
-        boxes = letterbox_boxes(boxes, r, left, top, h0, w0, self._side())
+        boxes = None if boxes is None else letterbox_boxes(boxes, r, left, top, h0, w0, self._side())
         return canvas, boxes, restore["ratio_pad"], restore["ori_shape"]
 
 
 class LetterboxPose(_LetterboxBase):
     """Letterbox transforming boxes AND normalized keypoints ``[N,K,3]`` (x,y remapped; visibility kept)."""
 
-    def __call__(self, image: torch.Tensor, boxes: torch.Tensor, kpts: torch.Tensor) -> tuple[Any, ...]:
+    def __call__(self, image: torch.Tensor, boxes: torch.Tensor | None, kpts: torch.Tensor | None) -> tuple[Any, ...]:
         side = self._side()
         canvas, restore = type(self).kernel(image, self.params())
         (r, _), (left, top) = restore["ratio_pad"]
         h0, w0 = restore["ori_shape"]
-        boxes = letterbox_boxes(boxes, r, left, top, h0, w0, side)
-        if kpts.numel():
+        boxes = None if boxes is None else letterbox_boxes(boxes, r, left, top, h0, w0, side)
+        if kpts is not None and kpts.numel():
             x = (kpts[..., 0] * w0 * r + left) / side
             y = (kpts[..., 1] * h0 * r + top) / side
             kpts = torch.stack([x, y, kpts[..., 2]], dim=-1)
@@ -152,12 +154,14 @@ class LetterboxPose(_LetterboxBase):
 class LetterboxSeg(_LetterboxBase):
     """Letterbox transforming boxes AND a list of normalized polygons ``list[Tensor[K,2]]``."""
 
-    def __call__(self, image: torch.Tensor, boxes: torch.Tensor, polys: list[torch.Tensor]) -> tuple[Any, ...]:
+    def __call__(self, image: torch.Tensor, boxes: torch.Tensor | None, polys: list[torch.Tensor] | None) -> tuple[Any, ...]:
         side = self._side()
         canvas, restore = type(self).kernel(image, self.params())
         (r, _), (left, top) = restore["ratio_pad"]
         h0, w0 = restore["ori_shape"]
-        boxes = letterbox_boxes(boxes, r, left, top, h0, w0, side)
+        boxes = None if boxes is None else letterbox_boxes(boxes, r, left, top, h0, w0, side)
+        if polys is None:
+            return canvas, boxes, None, restore["ratio_pad"], restore["ori_shape"]
         out_polys = []
         for poly in polys:
             x = (poly[:, 0] * w0 * r + left) / side

@@ -1240,10 +1240,9 @@ class TeiaNetModule(LightningModule):
             for key, shape in meta.items()
             if isinstance(shape, (tuple, list)) and all(isinstance(dim, int) for dim in shape)
         }
-        _validate_batch_workspace(
-            [*self._pipeline_records, *self._loss_records, *self._activation_records],
-            workspace,
-        )
+        # Inference drops the target fields the losses read, and predict never calls a loss.
+        losses = [] if getattr(dm, "inferring", False) else self._loss_records
+        _validate_batch_workspace([*self._pipeline_records, *losses, *self._activation_records], workspace)
 
         self._build_nodes(workspace, dm=dm)
         self._finish_build()

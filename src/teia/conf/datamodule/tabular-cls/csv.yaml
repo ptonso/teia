@@ -80,3 +80,5 @@ target_stack:
   in: item.cls
   out: batch.cls
   stage: batch
+prediction_csv:
+  in: [item.row, capture.cls.label, capture.cls.scores, meta.class_names]

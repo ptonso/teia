@@ -21,6 +21,7 @@ from teia.base.data.cache import IndexCacheMixin
 
 from teia.node.data._paths import (
     ClassNameMode,
+    _SPLIT_DIR_NAMES,
     canonical_split_id,
     iter_images,
     resolve_class_name,
@@ -76,6 +77,18 @@ class ImageFolderReader(Reader, IndexCacheMixin):
                 self._index = self._scan()
                 self.write_index(self._index)
         return self._index
+
+    def has_layout(self) -> bool:
+        """A split folder (``train``, ``val``, ``test`` or their aliases) under the root makes it a training layout."""
+        return any(child.is_dir() and child.name.lower() in _SPLIT_DIR_NAMES for child in self._root().iterdir())
+
+    def iter_instances(self, src: Path) -> Iterable[tuple[Any, Any]]:
+        """One image file, or every image under a folder, each ``(path, None)``."""
+        for path in [src] if src.is_file() else iter_images(src):
+            yield str(path), (str(path), None)
+
+    def source_of(self, key: Any, raw: Any) -> str:
+        return str(raw[0])
 
     def iter_split(self, split: str) -> Iterable[tuple[Any, Any]]:
         entries = self._ensure_index().get(split, [])

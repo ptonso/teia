@@ -216,6 +216,7 @@ class TeiaDataModule(LightningDataModule):
         self._base_seeds: dict[str, list[dict[str, Any]]] = {}
         self._seeds: dict[str, list[dict[str, Any]]] = {}
         self._predict_split = "test"
+        self._inference: list[dict[str, Any]] | None = None
 
         self._regime: Any = None
         self._runner: Any = None
@@ -412,7 +413,7 @@ class TeiaDataModule(LightningDataModule):
             num_envs = engine.spec().num_envs
             for rec in self._command_records:
                 self._nodes[rec.name].open(engine.seed, num_envs, torch.device(engine.device))
-        else:
+        elif self._inference is None:
             for split in _SPLITS:
                 self._seeds_for(split)
             # Stateful transforms fit from their in_key values across the fit splits. The input may be a
@@ -512,6 +513,8 @@ class TeiaDataModule(LightningDataModule):
             fields[self._field_names[rec.name]] = node([ws[k] for ws in samples for k in rec.in_key])
         for key, field in self._present_fields.items():
             fields[field] = torch.tensor([ws[key] for ws in samples], dtype=torch.bool)
+        if self._inference is not None:
+            fields = {name: fields.get(name) for name in self.batch_type()._fields}
         return self.batch_type()(**fields)
 
     def on_after_batch_transfer(self, batch: Any, dataloader_idx: int = 0) -> Any:
@@ -572,21 +575,116 @@ class TeiaDataModule(LightningDataModule):
             return self._eval_iterable()
         return self._dataloader(self._predict_split, shuffle=False, num_workers=self.val_num_workers, drop_last=False)
 
-    def bind_infer_source(self, src: Any) -> None:
-        bound = False
-        for rec in self._readers:
-            node = self._nodes[rec.name]
-            if hasattr(node, "infer_source"):
-                node.infer_source = str(src)
-                frames = getattr(node, "_frames", None)
-                if isinstance(frames, dict):
-                    frames.pop("infer", None)
-                bound = True
-        if not bound:
-            raise RuntimeError("data graph has no reader that supports infer_source.")
+    def bind_inference(self, src: str | Path | None, splits: list[str] | None = None) -> None:
+        """Rewire the graph for ``teia infer`` over ``src`` (the run's ``data_root`` when ``None``), see specs/core/infer.md.
+
+        The graph keeps the ancestors of every batch field the contract does not mark ``target``, without entering
+        ``target``- or ``augment``-phase nodes other than a join, whose inputs are kept one by one; a kept node reading a key only those produce receives ``None``. The
+        kept readers are rebuilt at ``src``: a training layout is read split by split (``splits``, default all),
+        anything else through ``Reader.iter_instances``. The items form the ``infer`` split, and
+        :meth:`inference_sources` names the input of each."""
+        if self._live:
+            raise ValueError("a stream-mode run has no dataset to infer over: it is an online rollout.")
+        root = Path(src) if src is not None else Path(self.data_root or ".")
+        kept, dropped = self._inference_graph()
+        readers = [rec for rec in self._readers if rec.name in kept]
+        nodes = {rec.name: self._fresh_reader(rec, root) for rec in readers}
+        layout = not root.is_file() and nodes[readers[0].name].has_layout()
+        if not layout and splits:
+            raise ValueError(f"--split selects splits of a training layout, and {root} holds bare instances.")
+        if layout and (unknown := sorted(set(splits or []) - set(_SPLITS))):
+            raise ValueError(f"unknown splits {unknown}; a training layout has {list(_SPLITS)}.")
+        groups = [(split, {rec.name: nodes[rec.name].iter_split(split) for rec in readers}) for split in (splits or _SPLITS)] if layout else [
+            (None, {rec.name: nodes[rec.name].iter_instances(root) for rec in readers})
+        ]
+        join = self._join_record
+        seed_keys = {rec.name: [join.out_key[join.in_key.index(rec.out_key[0])]] if join else rec.out_key for rec in readers}
+        seeds: list[dict[str, Any]] = []
+        sources: list[dict[str, Any]] = []
+        primary = nodes[readers[0].name]
+        for split, streams in groups:
+            items = {name: list(stream) for name, stream in streams.items()}
+            for raws in self._inference_rows(readers, items):
+                seed = {key: None for key in dropped}
+                for rec, (_, raw) in zip(readers, raws):
+                    _assign(seed, seed_keys[rec.name], raw)
+                seeds.append(seed)
+                sources.append({"source": primary.source_of(*raws[0])} | ({"split": split} if split else {}))
+        if not seeds:
+            raise ValueError(f"{root} holds no input that {type(primary).__name__} reads.")
+        for rec in [r for r in self._plan_reshape_records if r.name in kept]:
+            columns = [[seed[k] for seed in seeds] for k in rec.in_key]
+            seeds = [dict(row) if isinstance(row, dict) else dict(zip(rec.out_key, _as_tuple(row))) for row in self._nodes[rec.name](*columns)]
+            sources = [{"source": f"{root}#{i}"} for i in range(len(seeds))]
+        self._item_records = [r for r in self._item_records if r.name in kept]
+        self._collate_records = [r for r in self._collate_records if r.name in kept]
+        self._post_transfer_records = [r for r in self._post_transfer_records if r.name in kept]
+        self._inference = sources
         self._predict_split = "infer"
-        self._base_seeds.pop("infer", None)
-        self._seeds.pop("infer", None)
+        self._base_seeds["infer"] = self._seeds["infer"] = seeds
+
+    @property
+    def inferring(self) -> bool:
+        """Whether :meth:`bind_inference` rewired this datamodule."""
+        return self._inference is not None
+
+    def inference_sources(self) -> list[dict[str, Any]]:
+        """One ``{"source"[, "split"]}`` per item of the bound inference, in predict order."""
+        if self._inference is None:
+            raise RuntimeError("no inference is bound; call bind_inference first.")
+        return self._inference
+
+    def _inference_graph(self) -> tuple[set[str], set[str]]:
+        """``(kept node names, dropped keys)``: the ancestors of the non-target batch fields, and the keys kept nodes
+        read that only dropped nodes produce. A join needs input ``i`` only when its output ``i`` is needed."""
+        targets = set(self._contract.targets()) if self._contract is not None else set()
+        producers: dict[str, list[IoNodeRecord]] = {}
+        for rec in self._records:
+            for key in rec.out_key:
+                producers.setdefault(key, []).append(rec)
+        stack = [key for rec in self._collate_records if self._field_names[rec.name] not in targets for key in rec.out_key]
+        needed: set[str] = set()
+        kept: set[str] = set()
+        while stack:
+            key = stack.pop()
+            if key in needed:
+                continue
+            needed.add(key)
+            for rec in producers.get(key, []):
+                if (rec.phase in ("target", "augment") and rec.kind != "join") or rec.kind == "write":
+                    continue
+                kept.add(rec.name)
+                position = rec.out_key.index(key)
+                stack.extend([rec.in_key[position]] if rec.kind == "join" and position < len(rec.in_key) else rec.in_key)
+        dropped = {
+            key
+            for rec in self._records
+            if rec.name in kept
+            for key in rec.in_key
+            if not any(other.name in kept and other is not rec for other in producers.get(key, []))
+        }
+        return kept, dropped
+
+    def _fresh_reader(self, rec: IoNodeRecord, root: Path) -> Reader:
+        """A new instance of reader ``rec`` rooted at ``root``, so no index or frame of the training data is reused."""
+        node = instantiate(rec.component)
+        node.in_key, node.out_key, node.phase, node.stage, node.in_roles = rec.in_key, rec.out_key, rec.phase, rec.stage, rec.in_roles
+        for attr in _SHARED_NODE_ATTRS:
+            if hasattr(node, attr) and getattr(node, attr, None) is None:
+                setattr(node, attr, {"project_dir": self.project_dir, "data_root": str(root), "image_size": self.image_size}[attr])
+        return node
+
+    def _inference_rows(self, readers: list[IoNodeRecord], items: dict[str, list[tuple[Any, Any]]]) -> list[tuple[tuple[Any, Any], ...]]:
+        """Per item, one ``(key, raw)`` per kept reader. One reader passes every item through; several are aligned by
+        the graph's join over the kept inputs only."""
+        if len(readers) == 1:
+            return [(pair,) for pair in items[readers[0].name]]
+        join = self._nodes[self._join_record.name]
+        if join.how == "outer":
+            raise NotImplementedError("inference over an outer join with several kept readers is not supported.")
+        by_key = {rec.name: dict(items[rec.name]) for rec in readers}
+        keys = sorted(set.intersection(*[set(by_key[rec.name]) for rec in readers]) if join.how == "inner" else by_key[readers[0].name])
+        return [tuple((key, by_key[rec.name].get(key)) for rec in readers) for key in keys]
 
     # -- pipeline integration -----------------------------------------------------
     def batch_type(self) -> type:
@@ -636,7 +734,7 @@ class TeiaDataModule(LightningDataModule):
     def _sample_batch(self) -> Any:
         if self._live:
             return self._regime.probe_batch()
-        for split in _SPLITS:
+        for split in _SPLITS if self._inference is None else ("infer",):
             seeds = self._seeds_for(split)
             if seeds:
                 return self._collate_fn([self._core_workspace(seeds[0])])
@@ -647,15 +745,21 @@ class TeiaDataModule(LightningDataModule):
         return sorted({key for rec in self._writer_records for key in rec.in_key if key.startswith("batch.")})
 
     def write_predictions(self, *, atoms: dict[str, Any], dst: str | Path) -> list[str]:
-        """Hand each writer node the ``capture.*``/``batch.*``/``meta.*`` keys its ``in`` names; returns written paths."""
+        """Hand each writer node the ``capture.*``/``batch.*``/``meta.*``/``item.*`` keys its ``in`` names; returns
+        written paths. ``atoms`` holds one value per inference item (a ragged atom as that item's instances), and an
+        ``item.*`` key is likewise one value per item, from its deterministic item workspace."""
         self._plan()
-        meta = {f"meta.{key}": value for key, value in self._runtime_dims.items()}
+        known = dict(atoms) | {f"meta.{key}": value for key, value in self._runtime_dims.items()}
+        item_keys = sorted({key for rec in self._writer_records for key in rec.in_key if key.startswith("item.")})
+        if item_keys:
+            workspaces = [self._core_workspace(seed) for seed in self._seeds_for(self._predict_split)]
+            known |= {key: [ws[key] for ws in workspaces] for key in item_keys}
         outputs: list[str] = []
         for rec in self._writer_records:
-            missing = [key for key in rec.in_key if key not in atoms and key not in meta]
+            missing = [key for key in rec.in_key if key not in known]
             if missing:
                 raise KeyError(f"writer '{rec.name}' reads {missing}, which inference did not produce.")
-            inputs = [atoms[key] if key in atoms else meta[key] for key in rec.in_key]
+            inputs = [known[key] for key in rec.in_key]
             outputs.extend(str(path) for path in self._nodes[rec.name](*inputs, dst=Path(dst)))
         return outputs
 

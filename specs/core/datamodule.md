@@ -35,7 +35,9 @@ Walk-through: `setup` runs `plan` nodes once (indices, splits, fitting stateful 
 - `augment` transforms: stochastic and train-only.
 - `eval` transforms: deterministic in-place rewrites at stage `item` that run off the train path only (eval, test, predict and export), for a step the train augments replace. A stream-mode graph refuses them.
 - `collate`: `item.* → batch.*`, then `batch`-stage transforms.
-- `writer`: inference-only, reading `capture.*` and `meta.*` ([infer](infer.md)).
+- `writer`: the inference render, run by `teia infer --render`, reading `capture.*`, `batch.*`, `item.*` and `meta.*` ([infer](infer.md)).
+
+`bind_inference(src, splits)` rewires the graph for `teia infer`: it prunes it to the ancestors of the non-target batch fields, roots the kept readers at `src`, and makes the inputs the `infer` split, one `inference_sources()` entry each ([infer](infer.md#inference-graph)). A bound datamodule's planning pass seeds no training split, and its batch probe reads the inference items.
 
 Emitted fields are content-named, never positional. `drop_last` (default `false`) applies to the train dataloader only. Val, test and predict keep the last partial batch and use `val_num_workers`. A net-owned preference is interpolated from the netmodule (`image_size: ${netmodule.input.image_size}`).
 

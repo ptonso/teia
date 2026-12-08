@@ -37,7 +37,6 @@ class FrameRows(Reader):
         split_controls: dict[str, Any] | None = None,
         id_col: str | None = None,
         key: str | None = None,
-        infer_source: str | None = None,
         source: str | None = None,
         targets: list[str] | None = None,
         **reader_opts: Any,
@@ -46,7 +45,6 @@ class FrameRows(Reader):
         self.manifest_name = manifest
         self.split_controls = dict(split_controls or {})
         self.id_col = id_col or (key[4:] if isinstance(key, str) and key.startswith("col:") else key)
-        self.infer_source = infer_source
         self.source = source
         self.targets_override = list(targets or [])
         self.reader_opts = reader_opts
@@ -94,8 +92,6 @@ class FrameRows(Reader):
     def _load_frame(self, split: str) -> "pd.DataFrame":
         import pandas as pd
 
-        if split == "infer" and self.infer_source:
-            return self.read_source(self._resolve_path(self.infer_source)).reset_index(drop=True)
         if split in ("train", "val") and n_folds_of(self.split_controls) > 1:
             parts = [part for part in (self._explicit_frame("train"), self._explicit_frame("val")) if part is not None]
             if parts:
@@ -111,10 +107,24 @@ class FrameRows(Reader):
         return self._frames[split]
 
     def iter_split(self, split: str) -> Iterable[tuple[Any, Record]]:
-        frame = self.frame(split)
         manifest = self._manifest()
-        targets = [] if split == "infer" else (self.targets_override or list(manifest.targets or []))
-        target_set = set(targets)
+        yield from self._records(self.frame(split), split, manifest, set(self.targets_override or manifest.targets or []))
+
+    def has_layout(self) -> bool:
+        """A manifest, or a ``<split>`` file by convention, makes the root a training layout."""
+        return (self._root() / self.manifest_name).is_file() or any(self._convention_source(s) for s in ("train", "val", "test"))
+
+    def iter_instances(self, src: Path) -> Iterable[tuple[Any, Record]]:
+        """Rows of one file, or of every file with a ``default_extensions`` suffix under a folder, keyed
+        ``<file>#<row>``. The columns follow the training schema; a column of the reader's ``targets`` goes to the
+        record's target, as in a split."""
+        files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.suffix in self.default_extensions)
+        manifest = load_manifest(src.parent if src.is_file() else src, self.manifest_name)
+        for path in files:
+            for row_id, record in self._records(self.read_source(path).reset_index(drop=True), "infer", manifest, set(self.targets_override or [])):
+                yield f"{path}#{row_id}", record
+
+    def _records(self, frame: "pd.DataFrame", split: str, manifest: Any, target_set: set[str]) -> Iterable[tuple[Any, Record]]:
         id_col = self.id_col or manifest.id_col
         entity_col = manifest.entity_col
         time_col = manifest.time_col

@@ -18,6 +18,7 @@ defaults:
   - /node/data/collate@col_ratio_pad: list_field
   - /node/data/collate@col_path: list_field
   - /node/data/collate@col_polys: list_field
+  - /node/data/writer@overlay: overlay_writer
   - _self_
 
 imgs:
@@ -91,3 +92,5 @@ col_polys:
   in: item.polys
   out: batch.polys
   stage: batch
+overlay:
+  in: [item.img_path, capture.det.boxes, capture.det.score, capture.det.category, capture.det.polys, meta.class_names]

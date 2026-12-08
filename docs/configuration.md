@@ -93,7 +93,7 @@ A project file at the same path as a packaged option does not override it; give 
 ```bash
 teia test   --run-dir runs/proj/exp/<run>
 teia eval   --run-dir runs/proj/exp/<run>            # rebuild eval/ from the captured predictions
-teia infer  --run-dir runs/proj/exp/<run> --src new_images/ --dst preds/
+teia infer  --run-dir runs/proj/exp/<run> --src new_images/ --dst preds/ --render   # or one file, or a training layout with --split
 teia export --run-dir runs/proj/exp/<run>
 ```
 

@@ -8,7 +8,7 @@ Every stage takes the same overrides as `train`. Only `train` reads the live pro
 | Continue | `teia train --from-run-dir <run> --from-run-weights best <overrides>` | Starts a new run from a parent's snapshot and weights. Cannot be combined with `--project-dir` or `--config-dir`. |
 | Test | `teia test --run-dir <run>` | Also `--checkpoint` and `--skip-report` (skips eval). |
 | Evaluate | `teia eval --run-dir <run>` | Rebuilds the eval outputs from captured predictions, with no model. A group directory reduces its replicas or folds. Repeat `--run-dir` (runs or groups) or give `--experiment <dir>` to compare arms into `compare/`, give a sweep directory for its response plots, and use `--split` to pick the captured split. |
-| Infer | `teia infer --run-dir <run> --src <input> --dst <output>` | Predicts on new data with the trained model. |
+| Infer | `teia infer --run-dir <run> [--src <input>] [--split <s>] [--dst <output>] [--render]` | Predicts with the trained model, in fp32. `--src` is a training layout (every split, or those `--split` names), one file, or a folder of files; without it, the run's `data_root`. Writes `predictions.jsonl` (one line per input, with its `source`) and `infer.yaml`; `--render` adds `render/` (image overlays, or a CSV of features, targets and predictions). |
 | Export | `teia export --run-dir <run> --output-dir <dir>` | Writes a self-contained bundle (ONNX model plus the preprocessing and decoding it needs). |
 
 Running `teia <stage> --help` lists the current flags.

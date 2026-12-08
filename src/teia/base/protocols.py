@@ -141,10 +141,12 @@ class ArtifactPersistable(Protocol):
 
 
 @runtime_checkable
-class InferSourceBindable(Protocol):
-    """Datamodules that accept an infer-time ``--src`` override (re-point the predict split)."""
+class InferenceBindable(Protocol):
+    """Datamodules that rewire themselves for ``teia infer`` over a source (specs/core/infer.md)."""
 
-    def bind_infer_source(self, src: Any) -> None: ...
+    def bind_inference(self, src: Any, splits: list[str] | None = None) -> None: ...
+
+    def inference_sources(self) -> list[dict[str, Any]]: ...
 
 
 @runtime_checkable
@@ -171,7 +173,7 @@ __all__ = [
     "TaskDataModule",
     "TeiaStageModule",
     "ArtifactPersistable",
-    "InferSourceBindable",
+    "InferenceBindable",
     "TaskMetadataReady",
     "NativeStageRunner",
 ]

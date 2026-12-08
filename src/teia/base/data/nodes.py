@@ -126,6 +126,21 @@ class Reader(IoNode):
     def iter_split(self, split: str) -> Iterable[tuple[Any, Any]]:
         """Yield ``(key, raw)`` for every sample in ``split``."""
 
+    def has_layout(self) -> bool:
+        """Whether this reader's root holds a training layout: by default, any item in ``train``, ``val`` or ``test``."""
+        return any(next(iter(self.iter_split(split)), None) is not None for split in ("train", "val", "test"))
+
+    def iter_instances(self, src: Path) -> Iterable[tuple[Any, Any]]:
+        """Yield ``(key, raw)`` for bare instances at ``src`` (one file or a folder of them), with no split layout.
+
+        ``raw`` has the shape of a training item, with every label part ``None``. Inference calls it when ``src``
+        is not a training layout this reader can read. A reader without a bare form keeps this default."""
+        raise ValueError(f"{type(self).__name__} reads only its training layout, and {src} is not one.")
+
+    def source_of(self, key: Any, raw: Any) -> str:
+        """The input an item came from, as written on its ``predictions.jsonl`` line: a path for a file-based item."""
+        return str(key)
+
 
 @dataclass(frozen=True)
 class EngineSpec:
