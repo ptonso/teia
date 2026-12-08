@@ -90,9 +90,9 @@ class SemanticConfusion(Metric):
             sample_rows.append(
                 {
                     "sample_id": sample_id,
-                    "pixel_accuracy": round(float((gt_values == pred_values).mean()), 6),
+                    "pixel_accuracy": float((gt_values == pred_values).mean()),
                     "valid_pixels": int(valid.sum()),
-                    "mean_iou": round(float(np.nanmean(ious)), 6),
+                    "mean_iou": float(np.nanmean(ious)),
                 }
             )
 
@@ -107,11 +107,11 @@ class SemanticConfusion(Metric):
                 {
                     "class_name": class_name,
                     "support_pixels": int(gt_pixels[index]),
-                    "prevalence": None if np.isnan(prevalence[index]) else round(float(prevalence[index]), 6),
-                    "iou": None if np.isnan(iou[index]) else round(float(iou[index]), 6),
-                    "dice": None if np.isnan(dice[index]) else round(float(dice[index]), 6),
-                    "pixel_accuracy": None if np.isnan(pixel_accuracy_per_class[index]) else round(float(pixel_accuracy_per_class[index]), 6),
-                    "precision": None if np.isnan(precision_per_class[index]) else round(float(precision_per_class[index]), 6),
+                    "prevalence": None if np.isnan(prevalence[index]) else float(prevalence[index]),
+                    "iou": None if np.isnan(iou[index]) else float(iou[index]),
+                    "dice": None if np.isnan(dice[index]) else float(dice[index]),
+                    "pixel_accuracy": None if np.isnan(pixel_accuracy_per_class[index]) else float(pixel_accuracy_per_class[index]),
+                    "precision": None if np.isnan(precision_per_class[index]) else float(precision_per_class[index]),
                 }
             )
 
@@ -223,12 +223,12 @@ def _derive_from_confusion(confusion: Any, *, total_void: int, total_pixels: int
     prevalence = gt_pixels / max(float(gt_pixels.sum()), 1.0)
     normalized_confusion = confusion / np.clip(gt_pixels[:, None], 1.0, None)
     metrics = {
-        "mean_iou": round(float(np.nanmean(iou)), 6) if len(iou) else 0.0,
-        "pixel_accuracy": round(float(diag.sum() / max(confusion.sum(), 1.0)), 6),
-        "mean_pixel_accuracy": round(float(np.nanmean(pixel_accuracy_per_class)), 6) if len(pixel_accuracy_per_class) else 0.0,
-        "frequency_weighted_iou": round(float(np.nansum(prevalence * iou)), 6) if len(prevalence) else 0.0,
-        "mean_dice": round(float(np.nanmean(dice)), 6) if len(dice) else 0.0,
-        "void_pixel_rate": round(float(total_void / max(total_pixels, 1)), 6),
+        "mean_iou": float(np.nanmean(iou)) if len(iou) else 0.0,
+        "pixel_accuracy": float(diag.sum() / max(confusion.sum(), 1.0)),
+        "mean_pixel_accuracy": float(np.nanmean(pixel_accuracy_per_class)) if len(pixel_accuracy_per_class) else 0.0,
+        "frequency_weighted_iou": float(np.nansum(prevalence * iou)) if len(prevalence) else 0.0,
+        "mean_dice": float(np.nanmean(dice)) if len(dice) else 0.0,
+        "void_pixel_rate": float(total_void / max(total_pixels, 1)),
     }
     return {
         "metrics": metrics,
