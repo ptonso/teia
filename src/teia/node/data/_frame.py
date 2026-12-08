@@ -101,34 +101,78 @@ def load_manifest(data_root: Path, manifest_name: str = "data.yaml") -> Manifest
     )
 
 
+def n_folds_of(controls: dict[str, Any]) -> int:
+    n_folds = controls.get("n_folds") or 1
+    if isinstance(n_folds, bool) or not isinstance(n_folds, int) or n_folds < 1:
+        raise ValueError(f"split_controls.n_folds must be an integer of at least 1, got {n_folds!r}.")
+    return n_folds
+
+
+def _shuffled(frame: "pd.DataFrame", controls: dict[str, Any]):
+    """Seeded row permutation with each row's rank inside its ``stratify_by`` stratum (one stratum without it), the stratum
+    size and the number of rows in the strata before it."""
+    import numpy as np
+    import pandas as pd
+
+    positions = np.random.default_rng(int(controls.get("seed", 42) or 0)).permutation(len(frame))
+    column = controls.get("stratify_by")
+    labels = frame[column].to_numpy()[positions] if column and column in frame.columns else np.zeros(len(frame), dtype=int)
+    strata = pd.Series(labels)
+    grouped = strata.groupby(strata, dropna=False)
+    size = grouped.transform("size").to_numpy()
+    counts = strata.value_counts(dropna=False, sort=False).sort_index()
+    before = pd.Series(counts.cumsum().to_numpy() - counts.to_numpy(), index=counts.index)
+    return positions, grouped.cumcount().to_numpy(), size, strata.map(before).to_numpy()
+
+
 def split_frame(frame: "pd.DataFrame", split: str, controls: dict[str, Any]) -> "pd.DataFrame":
-    """Deterministic train/val/test row split for a whole-file source (seeded shuffle, optional stratify)."""
+    """Deterministic train/val/test row split for a whole-file source (seeded shuffle, optional stratify).
+
+    With ``n_folds`` above 1 the test rows are carved first and are the same for every fold; the rest is the
+    pool that :func:`fold_split` partitions, so ``val_frac`` is unused.
+    """
     import numpy as np
 
     if split == "infer":
         return frame.reset_index(drop=True)
     val_frac = float(controls.get("val_frac", 0.15) or 0.0)
     test_frac = float(controls.get("test_frac", 0.15) or 0.0)
-    rng = np.random.default_rng(int(controls.get("seed", 42) or 0))
-    positions = np.arange(len(frame))
-    stratify_by = controls.get("stratify_by")
-    if stratify_by and stratify_by in frame.columns:
-        ordered: list[int] = []
-        for _, group in frame.groupby(stratify_by, sort=True):
-            idx = group.index.to_numpy()
-            rng.shuffle(idx)
-            ordered.extend(idx.tolist())
-        positions = np.array(ordered, dtype=int)
-    else:
-        rng.shuffle(positions)
+    positions, rank, size, _ = _shuffled(frame, controls)
+    order = positions[np.argsort(rank / size, kind="stable")]
     n_test = int(round(len(frame) * test_frac))
+    if n_folds_of(controls) > 1:
+        if split == "test":
+            return frame.iloc[sorted(order[:n_test].tolist())].reset_index(drop=True)
+        pool = frame.iloc[sorted(order[n_test:].tolist())]
+        return fold_split(pool, split, controls)
     n_val = int(round(len(frame) * val_frac))
     selected = {
-        "test": positions[:n_test],
-        "val": positions[n_test : n_test + n_val],
-        "train": positions[n_test + n_val :],
+        "test": order[:n_test],
+        "val": order[n_test : n_test + n_val],
+        "train": order[n_test + n_val :],
     }[split]
     return frame.iloc[sorted(selected.tolist())].reset_index(drop=True)
+
+
+def fold_split(pool: "pd.DataFrame", split: str, controls: dict[str, Any]) -> "pd.DataFrame":
+    """Fold ``controls['fold']`` of ``n_folds`` over ``pool``: the val rows are that fold and the train rows the rest.
+
+    Fold membership depends only on the pool, ``seed`` and ``stratify_by``: rows are shuffled and dealt round-robin
+    stratum after stratum, the deal continuing where the previous stratum stopped, so folds are disjoint, cover the
+    pool, keep the stratum proportions and differ in size by at most one row.
+    """
+    import numpy as np
+
+    n_folds, fold = n_folds_of(controls), controls.get("fold")
+    if isinstance(fold, bool) or not isinstance(fold, int) or not 0 <= fold < n_folds:
+        raise ValueError(f"split_controls.fold must be an integer in [0, {n_folds}) when n_folds is {n_folds}, got {fold!r}.")
+    if split not in ("train", "val"):
+        raise ValueError(f"fold_split serves the 'train' and 'val' splits, got {split!r}.")
+    positions, rank, _, before = _shuffled(pool, controls)
+    fold_of = np.empty(len(pool), dtype=int)
+    fold_of[positions] = (before + rank) % n_folds
+    held = fold_of == fold
+    return pool[held if split == "val" else ~held].reset_index(drop=True)
 
 
 def to_python(value: Any) -> Any:

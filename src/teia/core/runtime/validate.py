@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import importlib
 from typing import Any
+
+from teia.base.data import Reader
 
 from teia.core.config.schema import TOP_LEVEL_GROUPS
 from teia.core.deps import check_missing
@@ -21,6 +24,7 @@ def validate_composed_config(config: dict[str, Any]) -> None:
         raise ValueError("Config data_root is required; configure dataset location at the config root.")
 
     validate_n_runs(config)
+    validate_folds(config)
     _validate_datamodule_contract(config)
     _validate_determinism_contract(config)
     _validate_task_contract(config)
@@ -33,6 +37,30 @@ def validate_n_runs(config: dict[str, Any]) -> None:
     n_runs = (config.get("runtime") or {}).get("n_runs", 1)
     if isinstance(n_runs, bool) or not isinstance(n_runs, int) or n_runs < 1:
         raise ValueError(f"runtime.n_runs must be an integer of at least 1, got {n_runs!r}.")
+
+
+def validate_folds(config: dict[str, Any]) -> None:
+    """``runtime.n_folds`` is an integer of at least 1, ``runtime.fold`` is unset or inside it, and every
+    datamodule reader can serve folds when ``n_folds`` is above 1."""
+    runtime = config.get("runtime") or {}
+    n_folds, fold = runtime.get("n_folds", 1), runtime.get("fold")
+    if isinstance(n_folds, bool) or not isinstance(n_folds, int) or n_folds < 1:
+        raise ValueError(f"runtime.n_folds must be an integer of at least 1, got {n_folds!r}.")
+    if fold is not None and (isinstance(fold, bool) or not isinstance(fold, int) or not 0 <= fold < n_folds):
+        raise ValueError(f"runtime.fold must be an integer in [0, {n_folds}), got {fold!r}.")
+    if n_folds == 1:
+        return
+    for name, node in (config.get("datamodule") or {}).items():
+        target = node.get("_target_") if isinstance(node, dict) else None
+        if target is None:
+            continue
+        module_path, _, attr = str(target).rpartition(".")
+        try:
+            cls = getattr(importlib.import_module(module_path), attr)
+        except ImportError:
+            continue
+        if isinstance(cls, type) and issubclass(cls, Reader) and not cls.supports_folds:
+            raise ValueError(f"runtime.n_folds={n_folds} needs readers that derive their splits, but datamodule.{name} ({target}) has layout-fixed splits.")
 
 
 def _reject_legacy_data_contract(config: dict[str, Any]) -> None:

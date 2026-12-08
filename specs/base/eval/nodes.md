@@ -96,8 +96,13 @@ class EvalSource:
     def column(self, key: str) -> Any: ...         # memmap / row lane / blob paths
     def config(self) -> Mapping[str, Any]: ...     # config/composed.yaml
     def curves(self) -> Any: ...                   # logs/*/metrics.csv, per-epoch
-    def descriptor(self) -> Mapping[str, Any]: ... # artifacts/run.yaml
+    def descriptor(self) -> Mapping[str, Any]: ... # artifacts/run.yaml (group.yaml, sweep.yaml)
+    def kind(self) -> str: ...                     # "run", "group" or "sweep"
+    def members(self) -> list[EvalSource]: ...     # a group's members or a sweep's trials, in order; [] for a run
+    def summary(self) -> Mapping[str, Any]: ...    # eval/summary.yaml
 ```
+
+A source is a run, a group or a sweep, and its kind is read from the descriptor file in its directory. A group source has no capture store and no logger curves of its own: `routes`, `meta`, `has`, `column` and `curves` raise on it, and a node that needs them reads `members()`. Its `summary()` is the reduced one, whose `<field>_values` hold one value per fold or replica ([eval/reducer](../../eval/reducer.md#arm-comparison)). `config()` and `overrides()` of a group or a sweep read its first run. A sweep source's `members()` are its trials, which are runs or groups.
 
 ### Kernels
 
@@ -129,6 +134,7 @@ To add a metric, subclass `Metric` under `teia.node.eval.metric.<pairing>/`, imp
 - Every `Metric` MUST implement `from_source`. A `Metric` implementing `update` MUST also implement `compute` and `reset`.
 - A `Metric` without `update` MUST NOT be wired as a val metric, and the eval-graph validator rejects it at pre-flight.
 - A `View` MUST be terminal: no `out_key`, files only.
+- A `Comparison` MUST read a run only through its `EvalSource` and MUST NOT write outside its `out_dir`.
 - An eval node MUST read only its declared `in` keys and MUST NOT reach into live state. Anything that needs live state is capture, not eval.
 - An eval node MUST NOT consume a composite record and names atomic `capture.*`, `batch.*`, `meta.*` or `log.*` keys.
 - Monitor names published by the active graph MUST be unique within a split, and a duplicate is a hard pre-flight error.

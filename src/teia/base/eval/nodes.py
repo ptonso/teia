@@ -127,7 +127,19 @@ class EvalSource(ABC):
 
     @abstractmethod
     def descriptor(self) -> Mapping[str, Any]:
-        """``artifacts/run.yaml``."""
+        """``artifacts/run.yaml``, or ``group.yaml`` / ``sweep.yaml`` for a group or sweep source."""
+
+    @abstractmethod
+    def kind(self) -> str:
+        """``"run"``, ``"group"`` or ``"sweep"``."""
+
+    @abstractmethod
+    def members(self) -> list["EvalSource"]:
+        """A group's members or a sweep's trials in order, and ``[]`` for a run."""
+
+    @abstractmethod
+    def summary(self) -> Mapping[str, Any]:
+        """``eval/summary.yaml``. For a group, the reduced scalars with their ``_std`` and ``_values`` siblings."""
 
     @abstractmethod
     def overrides(self) -> list[str]:

@@ -1,11 +1,19 @@
-# Zero-config cross-run comparison; behaviour and customization in core/eval.md §4.8.
+# Zero-config arm comparison with neutral directions; copy it to set maximize and minimize (core/eval.md#teia-eval).
 compare:
   metric_table:
     _target_: teia.node.eval.compare.metric_table.MetricTable
 
-  curve_overlay:
-    _target_: teia.node.eval.compare.curve_overlay.CurveOverlay
+  study_table:
+    _target_: teia.node.eval.compare.study_table.StudyTable
+
+  effect_forest:
+    _target_: teia.node.eval.compare.effect_forest.EffectForest
+
+  curve_bands:
+    _target_: teia.node.eval.compare.curve_bands.CurveBands
+
+  tile_views:
+    _target_: teia.node.eval.compare.tile_views.TileViews
 
   factor_diff:
     _target_: teia.node.eval.compare.factor_diff.FactorDiff
-

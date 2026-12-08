@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Iterable
 
 from teia.base.data import Reader
 from teia.base.schema import SchemaError, Record
-from teia.node.data._frame import load_manifest, resolve_root, split_frame, to_python
+from teia.node.data._frame import fold_split, load_manifest, n_folds_of, resolve_root, split_frame, to_python
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -27,6 +27,7 @@ class FrameRows(Reader):
     """Row-reader base: read a columnar container → one ``Record`` item per row. See module summary."""
 
     default_extensions: tuple[str, ...] = (".csv",)
+    supports_folds = True
 
     def __init__(
         self,
@@ -76,20 +77,33 @@ class FrameRows(Reader):
                 return f"{split}{ext}"
         return None
 
-    def _load_frame(self, split: str) -> "pd.DataFrame":
-        manifest = self._manifest()
-        if split == "infer" and self.infer_source:
-            return self.read_source(self._resolve_path(self.infer_source)).reset_index(drop=True)
-        explicit = (manifest.splits or {}).get(split) or self._convention_source(split)
-        if explicit is not None:
-            return self.read_source(self._resolve_path(explicit)).reset_index(drop=True)
-        source = self.source or manifest.source
+    def _explicit_frame(self, split: str) -> "pd.DataFrame | None":
+        """The split's own file (manifest `splits:` or `<split>` convention), or ``None`` when the split is derived."""
+        explicit = (self._manifest().splits or {}).get(split) or self._convention_source(split)
+        return None if explicit is None else self.read_source(self._resolve_path(explicit)).reset_index(drop=True)
+
+    def _whole_frame(self, split: str) -> "pd.DataFrame":
+        source = self.source or self._manifest().source
         if source is None:
             raise SchemaError(
                 f"No source resolved for split {split!r} under {self._root()}; provide data.yaml `splits:`, "
                 f"`source:`, or `<split>{self.default_extensions[0]}`."
             )
-        return split_frame(self.read_source(self._resolve_path(source)), split, self.split_controls).reset_index(drop=True)
+        return self.read_source(self._resolve_path(source))
+
+    def _load_frame(self, split: str) -> "pd.DataFrame":
+        import pandas as pd
+
+        if split == "infer" and self.infer_source:
+            return self.read_source(self._resolve_path(self.infer_source)).reset_index(drop=True)
+        if split in ("train", "val") and n_folds_of(self.split_controls) > 1:
+            parts = [part for part in (self._explicit_frame("train"), self._explicit_frame("val")) if part is not None]
+            if parts:
+                return fold_split(pd.concat(parts, ignore_index=True), split, self.split_controls)
+        explicit = self._explicit_frame(split)
+        if explicit is not None:
+            return explicit
+        return split_frame(self._whole_frame(split), split, self.split_controls).reset_index(drop=True)
 
     def frame(self, split: str) -> "pd.DataFrame":
         if split not in self._frames:

@@ -45,7 +45,7 @@ Every data node is constructed from flat kwargs. `in_key`, `out_key`, `phase` an
 
 ### Reader
 
-`iter_split(split) -> Iterable[(key, raw)]`. It declares `key_fn` and split resolution, may expose an index for caching, and emits `stream.*`. Physical layout is internal: file-per-item and container-of-items satisfy the same contract. A reader never serves a live source; that is an engine.
+`iter_split(split) -> Iterable[(key, raw)]`. It declares `key_fn` and split resolution, and `supports_folds` (default `false`; `true` when it derives splits and can partition the train+val pool, see [core/datamodule](../../core/datamodule.md#folds)), may expose an index for caching, and emits `stream.*`. Physical layout is internal: file-per-item and container-of-items satisfy the same contract. A reader never serves a live source; that is an engine.
 
 ### Engine
 

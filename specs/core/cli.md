@@ -35,7 +35,7 @@ Walk-through: `teia train` composes, instantiates the datamodule and module, per
 - `teia config lint`: no flags.
 - `teia train`: `--project-dir`, `--config-dir`, `--run-name`, `--from-run-dir`, `--from-run-weights`, `--checkpoint`, and the post-train toggles `--dry-run`, `--skip-post-test`, `--skip-report`, `--export`.
 - `teia sweep`: `--project-dir`, `--config-dir`, `--run-name` and Hydra overrides, some of them sweep expressions ([sweep](sweep.md)).
-- `teia eval`: one or more `--run-dir` (repeatable; a group directory reduces its replicas, see [eval](eval.md#group-reduction)), `--split` (capture split, default `test`), `--output-dir` (default `<run-dir>/eval`, or `./compare` for several runs), `--compare <yaml>` (a `compare:` node map, default `core/conf/compare/default.yaml`).
+- `teia eval`: one or more `--run-dir` (repeatable; each a run, a group directory or a sweep directory), or `--experiment <dir>` (every run, group and sweep directory inside it), `--split` (capture split, default `test`), `--output-dir` (default depends on the input, see [eval](eval.md#teia-eval)), `--compare <yaml>` (a `compare:` node map, default `core/conf/compare/default.yaml`, or `sweep.yaml` for a sweep directory).
 - `teia test`, `teia infer`, `teia export`: required `--run-dir`, plus `--checkpoint` and `--output-dir`. `test` also takes `--skip-report`. `infer` also takes `--src` (new input data) and `--dst` (prediction destination, alias of `--output-dir`, which `--dst` wins over).
 
 ### Behavior
@@ -49,10 +49,10 @@ Walk-through: `teia train` composes, instantiates the datamodule and module, per
 - `config tree` prints the config-group directory tree merged across all layers, each entry tagged with the layers that provide it. `--node-only` drops options, `--level` caps depth and `--root` scopes a subtree.
 - `config explain` composes once with all overrides and once per group-level override removed (`task=`, `<graph>module=`), then diffs `hydra.runtime.choices` to attribute each changed group to the override that set it. A mount swap (`node/net/encoder@netmodule.encoder=x`) only composes on top of the module that mounts it, so it is left out of those recompositions and attributed to `CLI`.
 - `config lint` checks that every `node/*` leaf has no `# @package` header and no `in`/`out`, that no module carries a `_target_`, that every task preset follows [task](task.md#constraints), and that every data and net module lives under a `<graph>module/<task>/` folder with a matching `task/<task>.yaml` (an evalmodule lives under `evalmodule/<family>/`).
-- `train` with `runtime.n_runs` above 1 runs the train stage once per replica into a group directory, then writes the aggregate report ([runtime](runtime.md#replicated-runs)).
+- `train` with `runtime.n_runs` above 1 runs the train stage once per replica into a group directory, then writes the aggregate report ([runtime](runtime.md#replicated-runs)). With `runtime.n_folds` above 1 it runs one fold per `fold_<i>` member, each a group when `n_runs` is above 1 ([runtime](runtime.md#cross-validated-runs)).
 - `sweep` splits the overrides into a baseline and dimensions and trains one run or group per trial, scoring each on `sweep.objective` ([sweep](sweep.md)).
 - `train` composes (fresh or continued), persists the overlay plus `composed.yaml`, `overrides.yaml` and `hydra.yaml`, trains, optionally chains test and eval, and exports only when config or `--export` enables it.
-- `eval` rebuilds one run's `eval/` or, with several runs, runs the `compare/` nodes across them. It reads each run's snapshot and capture store, and `evalmodule` overrides apply, so a new plot can be added to an old run without retraining.
+- `eval` rebuilds one run's `eval/`, reduces a group into its `eval/`, or, with several arms, an experiment or a sweep, runs the `compare/` nodes across them ([eval](eval.md#teia-eval)). It reads each run's snapshot and capture store, and `evalmodule` overrides apply, so a new plot can be added to an old run without retraining.
 - `test`, `infer` and `export` rehydrate from the snapshot, rebuild the module (and datamodule), load the checkpoint and run their stage.
 
 ### Examples

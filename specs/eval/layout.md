@@ -40,7 +40,8 @@ teia/node/eval/
   view/<component>.py          # ranked_bar, matrix_heatmap, scatter_plot, multi_curve_bundle,
                                #   calibration_diagram, threshold_curve, grouped_histogram,
                                #   binary_confusion_grid, table, summary
-  compare/<component>.py       # metric_table, curve_overlay, factor_diff, pareto
+  compare/<component>.py       # metric_table, curve_overlay, factor_diff, pareto, study_table, effect_forest,
+                               #   curve_bands, tile_views, sweep_response (_stats, _shared: helpers)
   kernel/<component>.py        # iou_xyxy, iou_rotated, iou_mask, oks   (sub-nodes, not eval nodes)
 ```
 
@@ -83,7 +84,7 @@ Views are grouped by payload geometry, and there are nine: `ranked_bar`, `matrix
 
 | tier | path | selected by |
 |---|---|---|
-| **leaf** | `conf/node/eval/{metric,view,kernel}/<name>.yaml` (the `compare/` defaults are `core/conf/compare/default.yaml`) | mounted by an evalmodule |
+| **leaf** | `conf/node/eval/{metric,view,kernel}/<name>.yaml` (the `compare/` defaults are `core/conf/compare/default.yaml` and `sweep.yaml`) | mounted by an evalmodule |
 | **shared fragment** | `conf/evalmodule/_shared/run.yaml` (training curves, LR curves, target summary), `decision_rule.yaml` (the `threshold_optimization` metric on `split: val` plus `decision_rule_table`) | mounted `@_here_` by an evalmodule, never selected |
 | **evalmodule** | `conf/evalmodule/<family>/<profile>.yaml` in the component library | `evalmodule=<family>/<profile>`, or a task preset |
 

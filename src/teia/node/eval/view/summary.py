@@ -10,7 +10,9 @@ Description:
 Each ``in`` entry is wired to a whole metric result dict in list form; its kwarg name is the trailing
 atom of the ``in`` key (``eval.gen.rfid`` gives ``rfid``). Only scalar fields (int/float/str/bool,
 never a list, dict, or None) are kept; a metric's array/table/curve fields are what the other views
-in the same bundle render, so summary.yaml does not duplicate them. With ``namespace: true`` each
+in the same bundle render, so summary.yaml does not duplicate them. The one list kept is the reducer's
+``<field>_values`` of a kept numeric ``<field>``: a group's per-member values, which arm comparison reads
+as the arm's sample (specs/eval/reducer.md). With ``namespace: true`` each
 field is written as ``<atom>.<field>``, which lets two instances of one metric (an rFID and a gFID)
 sit side by side. A key written twice with different values raises; the same value written twice
 (``n_samples`` of metrics over one split) is kept once.
@@ -50,7 +52,7 @@ class Summary(View):
             if not isinstance(value, dict):
                 continue
             for key, field in value.items():
-                if not isinstance(field, _SCALAR_TYPES):
+                if not (isinstance(field, _SCALAR_TYPES) or _is_member_values(key, field, value)):
                     continue
                 key = f"{name}.{key}" if self.namespace else key
                 if key in flat and flat[key] != field:
@@ -60,3 +62,15 @@ class Summary(View):
         dst = out_dir / self.filename
         dst.write_text(yaml.safe_dump(flat, sort_keys=False), encoding="utf-8")
         return [dst]
+
+
+def _is_member_values(key: str, field: Any, result: dict[str, Any]) -> bool:
+    base = key.removesuffix("_values")
+    numeric = (int, float)
+    return (
+        key != base
+        and isinstance(result.get(base), numeric)
+        and not isinstance(result.get(base), bool)
+        and isinstance(field, list)
+        and all(isinstance(v, numeric) and not isinstance(v, bool) for v in field)
+    )

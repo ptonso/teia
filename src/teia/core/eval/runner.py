@@ -21,9 +21,11 @@ from teia.base.eval import EvalSource
 from teia.core.eval.reduce import reduce
 from teia.core.eval.graph import EvalNodeRecord, build_eval_graph, discover_node_entries, resolve_component_class
 from teia.core.instantiate import instantiate
-from teia.core.runtime.group_descriptor import replica_dirs
+from teia.core.runtime.group_descriptor import is_group_dir, member_dirs, run_dirs
 from teia.core.capture.store import CaptureStore, store_dir
 from teia.core.utils import ensure_dir, teia_log, read_yaml
+
+_SWEEP_FILE = "sweep.yaml"
 
 
 #: Caps for frame-stack blobs (gif, mp4) only; PNG blobs are metric inputs and never capped (teia:core/eval.md).
@@ -66,9 +68,12 @@ class RunEvalSource(EvalSource):
         self.run_dir = Path(run_dir)
         self.split = str(split)
         self._store: CaptureStore | None = None
+        self._curves: dict[str, list[dict[str, str]]] | None = None
 
     @property
     def _capture(self) -> CaptureStore:
+        if self.kind() != "run":
+            raise ValueError(f"{self.run_dir} is a {self.kind()}: it has no capture store, read its members().")
         if self._store is None:
             self._store = CaptureStore(store_dir(self.run_dir, self.split))
         return self._store
@@ -83,7 +88,7 @@ class RunEvalSource(EvalSource):
         return self._capture.column(key)
 
     def config(self) -> Mapping[str, Any]:
-        path = self.run_dir / "config" / "composed.yaml"
+        path = self._first_run().run_dir / "config" / "composed.yaml"
         return read_yaml(path) if path.exists() else {}
 
     def curves(self) -> Any:
@@ -98,6 +103,10 @@ class RunEvalSource(EvalSource):
         competing attempts, so rows from every version are concatenated in version order rather
         than keeping only the last.
         """
+        if self.kind() != "run":
+            raise ValueError(f"{self.run_dir} is a {self.kind()}: it has no logger curves, read its members().")
+        if self._curves is not None:
+            return self._curves
         by_logger: dict[str, list[tuple[int, Path]]] = {}
         for csv_path in self.run_dir.glob("logs/*/version_*/metrics.csv"):
             logger_name = csv_path.parent.parent.name
@@ -110,6 +119,7 @@ class RunEvalSource(EvalSource):
                 with csv_path.open(newline="", encoding="utf-8") as handle:
                     rows.extend(csv.DictReader(handle))
             curves[logger_name] = rows
+        self._curves = curves
         return curves
 
     def log(self, column: str) -> list[float]:
@@ -127,12 +137,38 @@ class RunEvalSource(EvalSource):
             raise KeyError(f"no ended-episode records at {path}: the run has no stream-mode eval pass.")
         return json.loads(path.read_text(encoding="utf-8"))[name]
 
+    def kind(self) -> str:
+        if (self.run_dir / _SWEEP_FILE).is_file():
+            return "sweep"
+        return "group" if is_group_dir(self.run_dir) else "run"
+
+    def members(self) -> list[EvalSource]:
+        kind = self.kind()
+        if kind == "group":
+            dirs = member_dirs(self.run_dir)
+        elif kind == "sweep":
+            dirs = [self.run_dir / trial["name"] for trial in read_yaml(self.run_dir / _SWEEP_FILE)["trials"]]
+        else:
+            return []
+        return [RunEvalSource(path, split=self.split) for path in dirs]
+
+    def summary(self) -> Mapping[str, Any]:
+        path = self.run_dir / "eval" / "summary.yaml"
+        return read_yaml(path) if path.is_file() else {}
+
     def descriptor(self) -> Mapping[str, Any]:
-        path = self.run_dir / "artifacts" / "run.yaml"
+        name = {"sweep": _SWEEP_FILE, "group": "group.yaml"}.get(self.kind())
+        path = self.run_dir / name if name else self.run_dir / "artifacts" / "run.yaml"
         return read_yaml(path) if path.exists() else {}
 
+    def _first_run(self) -> "RunEvalSource":
+        source = self
+        while source.kind() != "run":
+            source = source.members()[0]
+        return source
+
     def overrides(self) -> list[str]:
-        path = self.run_dir / "config" / "overrides.yaml"
+        path = self._first_run().run_dir / "config" / "overrides.yaml"
         if not path.exists():
             return []
         payload = read_yaml(path) or {}
@@ -375,21 +411,26 @@ def _source_picker(run_dir: str | Path, split: str) -> Callable[[str | None], Ru
 
 
 def run_group_eval(group_dir: str | Path, *, graph: Mapping[str, Any], split: str = "test", out_dir: Path | None = None) -> dict[str, list[Path]]:
-    """Evaluate a group of replicas: metric nodes run once per replica, ``reduce`` folds their
-    results, and view nodes run once over the reduced results (see specs/eval/reducer.md).
-    Views reading capture columns directly see replica 0."""
-    replicas = replica_dirs(group_dir)
+    """Evaluate a group: metric nodes run once per run, ``reduce`` folds the results of a group's members
+    (replicas, or folds each reduced over its own replicas first), and view nodes run once over the reduced
+    results (see specs/eval/reducer.md). Views reading capture columns directly see the first run."""
     records = build_eval_graph(discover_node_entries(graph))
     metrics = [record for record in records if record.kind == "metric"]
     views = [record for record in records if record.kind == "view"]
-    resolved_out_dir = ensure_dir(Path(out_dir) if out_dir is not None else Path(group_dir) / "eval")
-    per_replica: list[dict[str, Any]] = []
-    for replica in replicas:
-        _require_stores(replica, records, split)
+    group_path = Path(group_dir)
+    resolved_out_dir = ensure_dir(Path(out_dir) if out_dir is not None else group_path / "eval")
+
+    def member_results(path: Path, *, top: bool) -> dict[str, Any]:
+        if is_group_dir(path):
+            return reduce([member_results(member, top=False) for member in member_dirs(path)], siblings=top)
+        _require_stores(path, records, split)
         results: dict[str, Any] = {}
-        _run_records(metrics, source_for=_source_picker(replica, split), results=results, out_dir=resolved_out_dir, extra={})
-        per_replica.append(results)
-    written, _ = _run_records(views, source_for=_source_picker(replicas[0], split), results=reduce(per_replica), out_dir=resolved_out_dir, extra={})
+        _run_records(metrics, source_for=_source_picker(path, split), results=results, out_dir=resolved_out_dir, extra={})
+        return results
+
+    written, _ = _run_records(
+        views, source_for=_source_picker(run_dirs(group_path)[0], split), results=member_results(group_path, top=True), out_dir=resolved_out_dir, extra={}
+    )
     return written
 
 

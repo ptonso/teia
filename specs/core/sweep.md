@@ -6,7 +6,7 @@ Related: **Read first** [cli](cli.md), [config](config.md), [runtime](runtime.md
 
 `teia sweep` searches hyperparameters by running the train stage once per trial and scoring each trial on a logged validation series. Its input is the language of `teia train`: every override that is a Hydra sweep expression becomes a search dimension, and every other override is the baseline shared by all trials.
 
-Walk-through: the overrides are parsed with Hydra's override parser and split into the baseline and the dimensions. The baseline is composed once to read the `sweep` keys. Each trial applies one assignment of the dimensions on top of the baseline, runs the train stage (a replicated group when `runtime.n_runs` is above 1) with the post-train test, report and export skipped, and records its score. The best trial's overrides are printed, ready to paste into `teia train`.
+Walk-through: the overrides are parsed with Hydra's override parser and split into the baseline and the dimensions. The baseline is composed once to read the `sweep` keys. Each trial applies one assignment of the dimensions on top of the baseline, runs the train stage (a group when `runtime.n_runs` or `runtime.n_folds` is above 1) with the post-train test, report and export skipped, and records its score. The best trial's overrides are printed, ready to paste into `teia train`.
 
 Scenario: `teia sweep task=vision-cls data_root=/ds runtime.n_runs=3 sweep.objective=val/loss sweep.mode=min sweep.n_trials=20 'optim.lr=tag(log,interval(1e-5,1e-2))' netmodule.depth=2,4,6` samples 20 trials of a learning rate and a depth, trains each 3 times, and scores each by the mean over replicas of the lowest `val/loss`.
 
@@ -15,7 +15,7 @@ Scenario: `teia sweep task=vision-cls data_root=/ds runtime.n_runs=3 sweep.objec
 - **baseline**: the overrides that are not sweep expressions.
 - **dimension**: one override whose value is a sweep expression.
 - **trial**: one assignment of every dimension, trained and scored once.
-- **score**: for a trial, the mean over its replicas of the best value of the objective series over epochs.
+- **score**: for a trial, the mean over its runs (replicas and folds) of the best value of the objective series over epochs.
 - **sweep directory**: the run directory of a sweep, holding `sweep.yaml` and one `trial_<k>` run or group directory per trial.
 
 ## Map
@@ -56,7 +56,7 @@ When every dimension is discrete, the trials are the full product in dimension o
 
 ### Trial execution
 
-Trial `k` runs with the baseline plus its overrides, `skip_post_test`, `skip_report` and `skip_export` set, under `<sweep_dir>/trial_<k>`. With `runtime.n_runs` above 1 (baseline or dimension) the trial is a group, otherwise a single run. A trial that raises stops the sweep.
+Trial `k` runs with the baseline plus its overrides, `skip_post_test`, `skip_report` and `skip_export` set, under `<sweep_dir>/trial_<k>`. With `runtime.n_runs` or `runtime.n_folds` above 1 (baseline or dimension) the trial is a group, otherwise a single run. A fold run scores on its own val fold. A trial that raises stops the sweep.
 
 ### Sweep descriptor
 
@@ -74,6 +74,10 @@ status: incomplete   # ok after the last trial
 ```
 
 The command prints the best trial's overrides, one per line.
+
+### Report
+
+`teia eval --run-dir <sweep_dir>` writes `<sweep_dir>/compare/` with the sweep bundle `core/conf/compare/sweep.yaml` ([eval](eval.md#teia-eval)): `sweep_response` over the sweep source, which draws the score against each dimension and the curves of the best trials. The trials have no `eval/` and no capture store, since a sweep skips the post-train report, so the nodes read the descriptor above and each trial's logger series.
 
 ## Constraints
 

@@ -1,6 +1,6 @@
 ---
 name: teia
-description: Work with Teia, a Hydra-configured deep-learning runtime, inside a project. Learn what tasks, modules and components are installed by asking the CLI, prepare data for a task, wire train, eval, infer and export runs and experiments, write new configs or Python components that respect Teia's contracts, including general, well-documented reimplementations of paper techniques, make the project an installable Teia plugin, wrap baselines for a fair comparison, and get a plugin ready to publish. Use whenever a project uses Teia (`teia train`, `teia plugin`, a `conf/` overlay, `task=...`).
+description: Work with Teia, a Hydra-configured deep-learning runtime, inside a project. Learn what tasks, modules and components are installed by asking the CLI, prepare data for a task, wire train, eval, infer and export runs and experiments, score replica, cross-validation, multi-arm and sweep studies with a final evaluation, write new configs or Python components that respect Teia's contracts, including general, well-documented reimplementations of paper techniques, make the project an installable Teia plugin, wrap baselines for a fair comparison, and get a plugin ready to publish. Use whenever a project uses Teia (`teia train`, `teia plugin`, a `conf/` overlay, `task=...`).
 ---
 
 # Working with Teia
@@ -50,7 +50,7 @@ Each step down costs more to maintain, so go only as far as the job needs. A req
 - **Every config path is new.** A file at the path of an installed option stops every run that selects it, with an error naming both copies, and `teia config lint` reports it. Give new files descriptive names of their own and select them.
 - **Validate in layers, cheapest first.** `teia config lint` checks the shape of config files. `teia train <overrides> -c job` prints the composed config, which shows what your overrides did, but it does not check the task contract or run any node. `teia train <overrides> --dry-run` runs the real pre-flight (contract, wiring, dependencies), builds the graphs on the real data and runs one batch, so it catches most mistakes. A pass shows the wiring works, and says nothing about whether the model learns. Last, `teia plugin check` verifies the project is a well-formed plugin.
 - **Read errors as instructions.** Contract and wiring errors name the class, the node and the key at fault. Fix that key instead of trying variations.
-- **Finish with a short report**: files touched, commands run and what they showed, and open questions. A claim about the data or a result states how you checked it, so the user can tell a measurement from an impression.
+- **Finish with a short report**: files touched, commands run and what they showed, and open questions. A claim about the data or a result states how you checked it, so the user can tell a measurement from an impression. The results of a study come from its final evaluation ([conclude](conclude.md)).
 
 ## Guides
 
@@ -59,6 +59,8 @@ Each step down costs more to maintain, so go only as far as the job needs. A req
 - [swap](swap.md): the user wants experiments from parts that already exist, and needs the command line for them.
 - [write-config](write-config.md): no existing option fits, and the change is configuration: a leaf, a module, or a task preset.
 - [write-component](write-component.md): the job needs a Python class that does not exist yet, and it has to sit in the right place and honour its base contract.
+- [experiments](experiments.md): before a study of more than one run. State the hypothesis, the varied factor and the controls, derive the `project`, `experiment` and run names from them, and choose between replicas, cross-validation folds, a sweep and scripted variants.
+- [conclude](conclude.md): a study of replicas, folds, several arms or a sweep has finished training. Run the final evaluation with intervals, name which direction is better, and report the numbers with the right claim strength.
 - [run](run.md): run, test, evaluate, infer or export, and find the outputs.
 - [make-a-plugin](make-a-plugin.md): the project is not yet an installable plugin, or `teia plugin check` reports findings.
 - [baselines](baselines.md): the user wants to compare against existing methods, and needs to decide how each one runs and where its code lives.

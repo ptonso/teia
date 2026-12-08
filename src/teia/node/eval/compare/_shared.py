@@ -32,11 +32,11 @@ def run_id(source: EvalSource) -> str:
 
 def flat_metrics(source: EvalSource) -> dict[str, Any]:
     """The run's ``eval/summary.yaml`` (the ``summary`` view's output): the flat scalar map every
-    comparison joins on. Read from the eval artifact, not the capture store, so comparison keeps
-    working against a run whose capture store was pruned after the eval pass."""
+    comparison joins on, without a group's ``<field>_values`` lists. Read from the eval artifact, not the
+    capture store, so comparison keeps working against a run whose capture store was pruned after the eval pass."""
     path = Path(source.run_dir) / "eval" / "summary.yaml"
     payload = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
-    return dict(payload) if isinstance(payload, dict) else {}
+    return {k: v for k, v in payload.items() if not isinstance(v, list)} if isinstance(payload, dict) else {}
 
 
 def override_map(overrides: list[str]) -> dict[str, str]:

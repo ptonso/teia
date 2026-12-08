@@ -2,6 +2,20 @@
 
 Versioning rules: [specs/stability](specs/stability.md).
 
+## Unreleased
+
+### Breaking
+
+- `group.yaml` lists `members` (was `replicas`) and adds `n_folds`, `fold` and `split_seed`. `replica_dirs` is replaced by `member_dirs` and `run_dirs` in `teia.core.runtime.group_descriptor`. `reduce` takes `siblings=False` for the means alone.
+- A stratified `split_frame` deals each stratum its share of test and val. Before, the stratified order put the whole test split in the first stratum.
+- `SqlRows` resolves splits through `_explicit_frame` and `_whole_frame` like the other frame readers.
+
+### Added
+
+- Cross-validation. `runtime.n_folds`, `runtime.fold` and `runtime.split_seed` select a fixed-test k-fold partition of the train+val pool. `teia train runtime.n_folds=5` writes `fold_<i>` members (each a `rep_<j>` group with `runtime.n_runs`) and a reduced aggregate. `artifacts/run.yaml` records `fold` and `split_seed`. Readers declare `supports_folds`, and the frame readers support it. `teia sweep` scores trials over folds and replicas.
+- `teia eval --experiment <dir>` compares every arm of an experiment, and `teia eval --run-dir <sweep_dir>` reports a sweep. Arms are runs or groups. The study bundle (`core/conf/compare/default.yaml`) writes a table of means with Student-t intervals over the fold values, differences to the baseline arm (paired when the arms share folds and `runtime.split_seed`, Welch otherwise), a forest plot, training-curve bands and tiled views. `EvalSource` gains `kind`, `members` and `summary`.
+- The `experiments` guide of the teia skill teaches the hypothesis, varied factor and controls triple, the `project`/`experiment`/run naming, and when to use replicas, folds, a sweep or scripted variants.
+
 ## 0.2.0 - 2026-10-27
 
 Teia ships machinery and reference leaves. Tuned wiring and system recipes belong to the projects that tune them.

@@ -1,0 +1,4 @@
+# Zero-config report of a sweep directory; behaviour in core/sweep.md#report.
+compare:
+  sweep_response:
+    _target_: teia.node.eval.compare.sweep_response.SweepResponse

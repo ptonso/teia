@@ -118,6 +118,10 @@ class IoNode(ABC):
 class Reader(IoNode):
     """``open(source) → iterate → key(item)`` emitting a uniform indexed stream. Emits ``stream.*``."""
 
+    supports_folds: bool = False
+    """Whether the reader can serve ``split_controls.n_folds`` above 1. Readers whose splits come from the
+    data layout keep ``False`` and are rejected by pre-flight validation when ``runtime.n_folds`` is above 1."""
+
     @abstractmethod
     def iter_split(self, split: str) -> Iterable[tuple[Any, Any]]:
         """Yield ``(key, raw)`` for every sample in ``split``."""

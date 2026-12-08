@@ -149,15 +149,22 @@ A second gate runs after the data graph's plan stage, where `meta` is known: `ch
 ### teia eval
 
 It is discovered by `pkgutil.iter_modules` over `teia.core.commands.__path__`, so it MUST live in core, because there is no entry-point mechanism for plugin commands ([cli](cli.md)).
-- With one `--run-dir`, it rebuilds that run's `eval/` from its own `evalmodule`.
-- With one `--run-dir` that is a group directory, it reduces the replicas ([group reduction](#group-reduction)).
-- With several run dirs and no `--compare` override, it runs the zero-config bundle `core/conf/compare/default.yaml`: `metric_table`, `curve_overlay` on `val/loss` and `factor_diff`, all task-agnostic.
 
-A comparison needing task-specific metric names is a copied bundle passed via `--compare`.
+Its inputs are `--run-dir` (repeatable) and `--experiment <dir>`. An input directory is a **run** (`artifacts/run.yaml`), a **group** (`group.yaml`) or a **sweep** (`sweep.yaml`), and the kind is read from those files, never from the directory name. `--experiment` expands to the child directories of those kinds, in name order, skipping `compare/`, and builds the same list as repeated `--run-dir`.
+
+| inputs | what runs | default output |
+|---|---|---|
+| one run | rebuilds that run's `eval/` from its own `evalmodule` | `<run>/eval/` |
+| one group | reduces the members ([group reduction](#group-reduction)) | `<group>/eval/` |
+| one sweep | the sweep bundle `core/conf/compare/sweep.yaml` over the sweep source | `<sweep>/compare/` |
+| several run or group directories | the study bundle `core/conf/compare/default.yaml` over one source per directory | `./compare/` |
+| `--experiment` | the study bundle over the arms inside, and the sweep bundle once per sweep inside | `<experiment>/compare/`, `<sweep>/compare/` |
+
+A group input that has no `eval/summary.yaml` is reduced first, which writes only that group's own `eval/` and fails on any error. A group that already has one is reused as it is, and `teia eval --run-dir <group>` refreshes it. The study bundle is task-agnostic: `metric_table`, `study_table`, `effect_forest`, `curve_bands`, `tile_views` and `factor_diff` ([reducer](../eval/reducer.md#arm-comparison)). A comparison needing task-specific metric names is a copied bundle passed via `--compare`.
 
 ### Group reduction
 
-A group directory (one holding `group.yaml`, see [runtime](runtime.md#replicated-runs)) is evaluated by the reducer ([eval/reducer](../eval/reducer.md)). The metric nodes of the evalmodule run against each replica's capture store, the reducer folds the per-replica `results`, and the view nodes run once over the reduced results into `<group>/eval/`. Every replica keeps its own `eval/`. Core stays free of component names: the reducer reads value shapes only.
+A group directory (one holding `group.yaml`, see [runtime](runtime.md#replicated-runs)) is evaluated by the reducer ([eval/reducer](../eval/reducer.md)). The metric nodes of the evalmodule run against each run's capture store, the reducer folds the `results` of a group's members (a fold group first folds its own replicas to their means), and the view nodes run once over the reduced results into `<group>/eval/`. Every run keeps its own `eval/`. Core stays free of component names: the reducer reads value shapes only.
 
 ### Run-directory layout
 
@@ -172,7 +179,7 @@ A group directory (one holding `group.yaml`, see [runtime](runtime.md#replicated
   checkpoints/  infer/  export/
 ```
 
-`eval/summary.yaml` is a flat scalar map and the join key for comparing runs. Every view writes flat into `eval/`. A group directory holds `group.yaml`, `rep_<i>/` run directories and an aggregate `eval/` ([runtime](runtime.md#replicated-runs)).
+`eval/summary.yaml` is a flat scalar map and the join key for comparing runs. Every view writes flat into `eval/`. A group directory holds `group.yaml`, `rep_<i>/` or `fold_<i>/` members and an aggregate `eval/` ([runtime](runtime.md#replicated-runs)).
 
 ## Constraints
 
@@ -190,4 +197,6 @@ A group directory (one holding `group.yaml`, see [runtime](runtime.md#replicated
 - The contract, dependency, wiring and callback gates MUST run before `trainer.fit`.
 - Run artifacts MUST NOT contain absolute paths.
 - The walltime report MUST be emitted by every run.
-- A group evaluation MUST run metric nodes per replica and view nodes once, and MUST NOT feed a reduced result to a metric.
+- A group evaluation MUST run metric nodes per run and view nodes once, and MUST NOT feed a reduced result to a metric.
+- `teia eval` over several inputs MUST NOT write outside the output directory and the `eval/` of a group it reduces first.
+- `teia eval` MUST find the members of a group and the trials of a sweep through `group.yaml` and `sweep.yaml`, and MUST NOT parse directory names.

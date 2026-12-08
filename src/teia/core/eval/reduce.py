@@ -9,19 +9,21 @@ import numpy as np
 __all__ = ["reduce"]
 
 
-def reduce(results: list[dict[str, Any]]) -> dict[str, Any]:
-    """Fold one ``results`` mapping per replica into one mapping with the keys of replica 0.
+def reduce(results: list[dict[str, Any]], *, siblings: bool = True) -> dict[str, Any]:
+    """Fold one ``results`` mapping per group member (replica or fold) into one mapping with the keys of member 0.
 
-    A reduced dict keeps the shape of one replica's result and adds ``<field>_std`` (ddof=1) and
-    ``<field>_values`` siblings, plus ``n_runs`` on each top-level result.
+    A reduced dict keeps the shape of one member's result and adds ``<field>_std`` (ddof=1) and
+    ``<field>_values`` siblings, plus ``n_runs`` (the member count) on each top-level result. With
+    ``siblings=False`` it keeps only the means, which is the shape the next group level reduces.
     """
     if not results:
-        raise ValueError("reduce needs at least one replica result.")
+        raise ValueError("reduce needs at least one member result.")
     _require_same_keys([r.keys() for r in results], "results")
-    reduced = {key: _fold([r[key] for r in results])[0] for key in results[0]}
-    for value in reduced.values():
-        if isinstance(value, dict):
-            value["n_runs"] = len(results)
+    reduced = {key: _fold([r[key] for r in results], siblings)[0] for key in results[0]}
+    if siblings:
+        for value in reduced.values():
+            if isinstance(value, dict):
+                value["n_runs"] = len(results)
     return reduced
 
 
@@ -32,16 +34,16 @@ def _require_same_keys(key_sets: list[Any], where: str) -> None:
             raise ValueError(f"replica key mismatch in {where}: {sorted(first ^ set(keys))}.")
 
 
-def _fold(values: list[Any]) -> tuple[Any, dict[str, Any]]:
+def _fold(values: list[Any], siblings: bool) -> tuple[Any, dict[str, Any]]:
     if all(_is_number(v) for v in values):
         return _mean_std(np.asarray(values, dtype=float), values[0], scalar=True)
     arrays = [_numeric_array(v) for v in values]
     if all(a is not None for a in arrays) and len({a.shape for a in arrays}) == 1:
         return _mean_std(np.stack(arrays), values[0], scalar=False)
     if all(isinstance(v, dict) for v in values):
-        return _fold_dicts(values), {}
+        return _fold_dicts(values, siblings), {}
     if _aligned_rows(values):
-        return [_fold_dicts([v[i] for v in values]) for i in range(len(values[0]))], {}
+        return [_fold_dicts([v[i] for v in values], siblings) for i in range(len(values[0]))], {}
     if all(isinstance(v, (str, bool, type(None))) for v in values) and all(v == values[0] for v in values):
         return values[0], {}
     return values[0], {"values": list(values)}
@@ -71,13 +73,13 @@ def _mean_std(stacked: np.ndarray, first: Any, *, scalar: bool) -> tuple[Any, di
     return mean.tolist(), {"std": std.tolist(), "values": stacked.tolist()}
 
 
-def _fold_dicts(values: list[dict[str, Any]]) -> dict[str, Any]:
+def _fold_dicts(values: list[dict[str, Any]], siblings: bool) -> dict[str, Any]:
     _require_same_keys([v.keys() for v in values], "dict")
     out: dict[str, Any] = {}
     for key in values[0]:
-        folded, siblings = _fold([v[key] for v in values])
+        folded, extras = _fold([v[key] for v in values], siblings)
         out[key] = folded
-        for suffix, sibling in siblings.items():
+        for suffix, sibling in (extras if siblings else {}).items():
             name = f"{key}_{suffix}"
             if name in values[0]:
                 raise ValueError(f"reduced sibling '{name}' collides with an existing field.")

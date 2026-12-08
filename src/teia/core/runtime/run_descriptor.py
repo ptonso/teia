@@ -41,6 +41,8 @@ def start_run_descriptor(*, run_dir: str | Path, config: dict[str, Any]) -> None
         "run_id": Path(run_dir).resolve().name,
         "group": str(config.get("experiment_name") or ""),
         "seed": int((config.get("runtime") or {}).get("seed") or 0),
+        "fold": (config.get("runtime") or {}).get("fold"),
+        "split_seed": int((config.get("runtime") or {}).get("split_seed") or 0),
         "git_rev": _git_rev(),
         # Run artifacts must not contain absolute paths: data_root is recorded as given in
         # config (already project-relative in every composed config this repo produces), never

@@ -66,14 +66,17 @@ sweep:
 
 Read by `teia sweep` ([sweep](sweep.md)) and ignored by every other command.
 
-### Replication
+### Replication and folds
 
 ```yaml
 runtime:
-  n_runs: 1     # int >= 1; above 1, `teia train` trains the config n_runs times into one group
+  n_runs: 1       # int >= 1; above 1, `teia train` trains the config n_runs times into one group
+  n_folds: 1      # int >= 1; above 1, `teia train` trains one run per fold of the train+val pool
+  fold: null      # unset, or the index in [0, n_folds) of the one fold to train
+  split_seed: 42  # seeds the fold assignment, independent of runtime.seed
 ```
 
-Replica `i` trains with `runtime.seed` plus `i` ([runtime](runtime.md#replicated-runs)). `n_runs` is an ordinary override, so `teia train runtime.n_runs=5` works, and it is saved in `overrides.yaml` like any other.
+Replica `i` trains with `runtime.seed` plus `i` ([runtime](runtime.md#replicated-runs)). Fold `i` trains with `runtime.fold=i` ([runtime](runtime.md#cross-validated-runs)). The keys are ordinary overrides, so `teia train runtime.n_runs=5 runtime.n_folds=5` works, and they are saved in `overrides.yaml` like any other. Frame readers take their `split_controls` from these keys.
 
 ### Node leaves
 
@@ -178,3 +181,4 @@ It never duplicates the package tree. `teia train` snapshots only the project ov
 - A `key=value` override whose dotted key is absent from the composed config emits a `UserWarning` (typo guard).
 - `data=`, `data_dir=` and path-valued module selections MUST fail before composition with a `data_root=` hint.
 - `runtime.n_runs` MUST be an integer of at least 1, and any other value MUST raise before training starts.
+- `runtime.n_folds` MUST be an integer of at least 1 and `runtime.fold` MUST be unset or an index below `n_folds`, and any other value MUST raise before training starts.

@@ -14,10 +14,10 @@ from hydra.core.override_parser.overrides_parser import OverridesParser
 from teia.core.eval.runner import RunEvalSource
 from teia.core.runtime.composer import compose_overlay_config
 from teia.core.runtime.engine import train_project
-from teia.core.runtime.group import train_group
-from teia.core.runtime.group_descriptor import is_group_dir, replica_dirs
+from teia.core.runtime.group import is_grouped, train_group
+from teia.core.runtime.group_descriptor import run_dirs
 from teia.core.runtime.layout import resolve_runtime_layout
-from teia.core.runtime.validate import validate_n_runs
+from teia.core.runtime.validate import validate_folds, validate_n_runs
 from teia.core.utils import ensure_dir, write_yaml
 
 __all__ = ["Dimension", "split_overrides", "plan_trials", "score_trial", "run_sweep"]
@@ -80,10 +80,9 @@ def _sample(dimension: Dimension, rng: random.Random) -> Any:
 
 
 def score_trial(trial_dir: Path, objective: str, mode: str) -> float:
-    """Mean over the trial's replicas of the best value of the logged ``objective`` series."""
+    """Mean over the trial's runs (replicas and folds) of the best value of the logged ``objective`` series."""
     pick = {"min": min, "max": max}[mode]
-    dirs = replica_dirs(trial_dir) if is_group_dir(trial_dir) else [trial_dir]
-    bests = [pick(RunEvalSource(run_dir).log(objective)) for run_dir in dirs]
+    bests = [pick(RunEvalSource(run_dir).log(objective)) for run_dir in run_dirs(trial_dir)]
     return sum(bests) / len(bests)
 
 
@@ -125,6 +124,7 @@ def run_sweep(*, project_dir: Path | None, config_dir: Path | None, overrides: l
 def _train_trial(project_dir: Path, config_dir: Path | None, overrides: list[str], name: str, sweep_dir: Path) -> None:
     config, _ = compose_overlay_config(project_dir=project_dir, config_dir=config_dir, overrides=overrides)
     validate_n_runs(config)
+    validate_folds(config)
     common: dict[str, Any] = dict(
         project_dir=project_dir,
         config_dir=config_dir,
@@ -136,7 +136,7 @@ def _train_trial(project_dir: Path, config_dir: Path | None, overrides: list[str
         skip_export=True,
         parent_dir=sweep_dir,
     )
-    if int(config["runtime"]["n_runs"]) > 1:
+    if is_grouped(config["runtime"]):
         train_group(**common)
     else:
         train_project(**common)

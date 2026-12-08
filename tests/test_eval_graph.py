@@ -159,6 +159,15 @@ class FakeSource(EvalSource):
     def overrides(self) -> list[str]:
         return []
 
+    def kind(self) -> str:
+        return "run"
+
+    def members(self) -> list[EvalSource]:
+        return []
+
+    def summary(self) -> dict[str, Any]:
+        return {}
+
 
 class EvalAbcTests(unittest.TestCase):
     def test_metric_requires_from_source(self) -> None:

@@ -13,6 +13,7 @@ import yaml
 
 from teia.core.commands.eval import run as teia_eval_run
 from teia.core.eval.compare_runner import run_compare
+from teia.core.eval.reduce import reduce
 from teia.core.eval.runner import RunEvalSource, run_eval
 from teia.core.capture.store import CaptureWriter
 from teia.node.eval.compare.factor_diff import FactorDiff
@@ -45,6 +46,13 @@ class SummaryViewTests(unittest.TestCase):
             self.assertEqual(len(written), 1)
             payload = yaml.safe_load(written[0].read_text())
             self.assertEqual(payload, {"n_samples": 3, "accuracy": 1.0, "macro_average_precision": 0.9})
+
+    def test_keeps_the_member_values_of_a_reduced_group(self) -> None:
+        reduced = reduce([{"m": {"accuracy": 0.8, "curve": [0.1, 0.2]}}, {"m": {"accuracy": 0.9, "curve": [0.3, 0.4]}}])
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = yaml.safe_load(Summary().render(Path(tmp), **reduced)[0].read_text())
+        self.assertEqual(payload["accuracy_values"], [0.8, 0.9])
+        self.assertNotIn("curve_values", payload)
 
     def test_ignores_non_dict_inputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -175,7 +183,7 @@ class TeiaEvalCliTests(unittest.TestCase):
             graph = load_evalmodule("cls")
             (root / "config" / "composed.yaml").write_text(yaml.safe_dump({"evalmodule": graph}))
 
-            args = Namespace(run_dirs=[str(root)], split="test", output_dir=None, compare_path=None)
+            args = Namespace(experiment=None, run_dirs=[str(root)], split="test", output_dir=None, compare_path=None)
             rc = teia_eval_run(args)
             self.assertEqual(rc, 0)
             self.assertTrue((root / "eval" / "summary.yaml").exists())
@@ -187,6 +195,7 @@ class TeiaEvalCliTests(unittest.TestCase):
             _make_run(root / "b", run_id="b", accuracy=0.92, overrides=["trainer.max_epochs=20"])
 
             args = Namespace(
+                experiment=None,
                 run_dirs=[str(root / "a"), str(root / "b")],
                 split="test",
                 output_dir=str(root / "out"),
@@ -204,7 +213,7 @@ class TeiaEvalCliTests(unittest.TestCase):
             compare_path = root / "compare.yaml"
             compare_path.write_text(yaml.safe_dump({"compare": {"metric_table": {"_target_": "teia.node.eval.compare.metric_table.MetricTable"}}}))
 
-            args = Namespace(run_dirs=[str(root / "a"), str(root / "b")], split="test", output_dir=str(root / "out"), compare_path=str(compare_path))
+            args = Namespace(experiment=None, run_dirs=[str(root / "a"), str(root / "b")], split="test", output_dir=str(root / "out"), compare_path=str(compare_path))
             rc = teia_eval_run(args)
             self.assertEqual(rc, 0)
             self.assertTrue((root / "out" / "metric_table.csv").exists())

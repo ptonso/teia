@@ -104,6 +104,18 @@ teia train task=vision-cls data_root=/data netmodule.encoder.freeze=true run_nam
 teia train --from-run-dir runs/proj/exp/head-warmup --from-run-weights best netmodule.encoder.freeze=false
 ```
 
+## Names, replicas and cross-validation
+
+The path is `runs/<project>/<experiment>/<run>/`, set by `project=`, `experiment=` and `run_name=`. Use the study for `project`, one hypothesis for `experiment`, and the varied factor plus pinned controls for the run name. Seeds and folds never go in a name.
+
+```bash
+teia train task=tabular-cls data_root=data/study \
+  project=metabric experiment=aug-vs-none run_name=aug-on_lr1e-3 \
+  optim.lr=1e-3 runtime.n_folds=5 runtime.n_runs=3
+```
+
+`runtime.n_runs=3` trains three seeds, and `runtime.n_folds=5` trains one run per cross-validation fold. Together they write `fold_<i>/rep_<j>` under the run directory, with `group.yaml`, `eval/summary.yaml` as the mean over folds (`*_std` is the std across folds) and every member a complete run that `teia test` and `teia infer` accept. The test rows stay fixed across folds. Folds need a reader that derives its splits, such as the tabular readers, and `runtime.split_seed` draws the partition.
+
 ---
 
 Next: **[Custom modules](custom_modules.md)**. The full config contract is in [core/config](../specs/core/config.md) and [core/task](../specs/core/task.md).

@@ -49,6 +49,10 @@ runner loop               stream mode only: engine → item passes → act → b
 on_after_batch_transfer   batch nodes: GPU transforms + float conversion → the composed batch.
 ```
 
+### Folds
+
+A reader with `supports_folds` serves `split_controls.n_folds` above 1. The test rows are carved first, from the whole source or from the explicit `test` file, and are the same for every fold. The pool is the rest of the source, or the union of the explicit `train` and `val` files. Fold `fold` of `n_folds` is the val split and the other folds are the train split, so `val_frac` is unused. Rows are shuffled with `split_controls.seed` and dealt round-robin stratum after stratum (`stratify_by`), the deal continuing where the previous stratum stopped, so the folds are disjoint, cover the pool, keep the stratum proportions and differ in size by at most one row. `split_controls.fold` MUST be an integer in `[0, n_folds)` when `n_folds` is above 1. The frame readers fill `seed`, `n_folds` and `fold` from `runtime.split_seed`, `runtime.n_folds` and `runtime.fold` ([runtime](runtime.md#cross-validated-runs)). A reader whose splits come from the data layout keeps `supports_folds` false.
+
 Map sourcing iterates indexed streams and joins by key. Stream mode replaces the reader and the dataloader with an engine and a runner, and keeps the item, reshape and collate nodes.
 
 ### Batch protocol
@@ -116,7 +120,8 @@ All post-transfer preparation routes through one datamodule helper, so GPU trans
 - Core owns `TeiaDataModule` and the stage runners, and concrete data nodes live in `teia.node.data.*`. No modality-specific datamodule subclass MAY be introduced, and live collection is no exception.
 - The executor MUST NOT hold a task string or branch on one.
 - The graph MUST be validated at build (topological sort, missing producer, cycle, duplicate key, phase monotonicity, structural type at the collate seam) so failures are config errors, not runtime crashes.
-- No stateful transform MAY fit on a split other than train. Fitted state is persisted and reloaded, never re-fit.
+- No stateful transform MAY fit on a split other than train. Fitted state is persisted and reloaded, never re-fit. Under folds the train split is the fold's train rows, so the fit is per fold.
+- The test split MUST be identical for every fold of one `split_seed`, and a stratified split MUST give each stratum its share of every split.
 - All post-transfer batch preparation MUST go through the datamodule-owned helper.
 - Stream mode MUST use `num_workers=0`, and vectorization of a live source is internal to the engine.
 - In stream mode core MUST NOT write, read or default any `item.*` or `batch.*` name of its own. The only keys the runner writes are the contract's `feedback` names, the `item.next_<K>` successors and the configured `episode_id` key; the only keys it reads are the configured `boundary`, `valid` and `episode_sums` items.
