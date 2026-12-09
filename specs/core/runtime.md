@@ -81,7 +81,7 @@ The group directory is the run directory of the call, without the `_2` suffix: a
 
 ### Continuing a group
 
-`teia train --from-run-dir <group>` writes a new group of the same shape and continues every run from the run at the same place (`fold_k/rep_j` from `fold_k/rep_j`), as `--from-run-dir <run>` does for one run, with the call's overrides on top. It resumes like a fresh group. `--from-run-dir` on a member run continues that run alone, as an ordinary run.
+`teia train --from-run-dir <group>` writes a new group of the same shape and continues every run from the run at the same place (`fold_k/rep_j` from `fold_k/rep_j`), as `--from-run-dir <run>` does for one run, with the call's overrides on top. `runtime.fold=<k>` continues the runs of `fold_<k>` alone, so a fold trained on its own can be continued before the other folds exist. It resumes like a fresh group. `--from-run-dir` on a member run continues that run alone, as an ordinary run.
 
 ### Checkpoint selection
 

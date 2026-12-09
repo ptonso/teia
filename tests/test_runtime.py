@@ -1200,6 +1200,18 @@ class RuntimeValidationTests(unittest.TestCase):
                 old, new = (read_yaml(group / leaf / "artifacts" / "run.yaml") for group in (warmup, finetune))
                 self.assertEqual((new["fold"], new["seed"], new["folds_hash"]), (old["fold"], old["seed"], old["folds_hash"]))
 
+    def test_train_group_continues_one_fold_of_a_partial_group(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._fold_project(root, 2)
+            warmup = self._train_group(root, "runtime.fold=1", run_name="warmup")
+            self._give_weights(warmup)
+            finetune = continue_group(
+                from_group=warmup, overrides=["runtime.fold=1"], run_name="finetune", checkpoint=None, from_run_weights="last", skip_post_test=True, skip_report=True, skip_export=True
+            )
+            self.assertEqual([p.relative_to(finetune).as_posix() for p in finetune.glob("fold_*/rep_*")], ["fold_1/rep_0"])
+            self.assertEqual(read_yaml(finetune / "group.yaml")["status"], "incomplete")
+
     def test_train_does_not_export_by_default(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

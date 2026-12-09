@@ -187,6 +187,15 @@ def test_fold_group_eval_writes_the_experiment_each_fold_pooled_reruns_and_wallt
     assert (group / "fold_1" / "eval" / "walltime.yaml").is_file()
 
 
+def test_eval_command_on_a_fold_group_writes_each_fold_and_pooled(tmp_path: Path) -> None:
+    from teia.core.cli import main
+
+    group = _fold_group(tmp_path / "g")
+    Record.written.clear()
+    assert main(["eval", "--run-dir", str(group)]) == 0
+    assert {out_dir.relative_to(group).as_posix() for out_dir, _, _ in Record.written} >= {"eval", "eval/pooled", "fold_0/eval"}
+
+
 def test_file_listing_follows_linked_split_folders(tmp_path: Path) -> None:
     from teia.node.data._paths import iter_images
 

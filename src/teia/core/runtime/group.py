@@ -101,9 +101,11 @@ def continue_group(
     skip_export: bool | None,
 ) -> Path:
     """Continue every run of ``from_group`` into the run at the same place of a new group (``fold_k/rep_j`` from
-    ``fold_k/rep_j``), each as ``teia train --from-run-dir <member>`` would. Resumes like ``train_group``."""
+    ``fold_k/rep_j``), each as ``teia train --from-run-dir <member>`` would, or with ``runtime.fold=k`` the runs of
+    ``fold_k`` alone. Resumes like ``train_group``."""
     from_group = Path(from_group).resolve()
-    leaves = run_dirs(from_group)
+    fold = next((item.split("=", 1)[1] for item in reversed(overrides) if item.lstrip("+~").startswith("runtime.fold=")), "null")
+    leaves = run_dirs(from_group if fold == "null" else from_group / f"fold_{fold}")
     config, *_ = compose_run_config_tree(run_dir=leaves[0], overrides=overrides)
     project = Path(str(config["__project_dir__"])).resolve()
     group_dir = resolve_runtime_layout(config, project, run_name, reuse=True).run_dir

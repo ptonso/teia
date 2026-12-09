@@ -104,8 +104,7 @@ def _reduce_group(group_dir: Path, *, split: str, output_dir: Path | None) -> No
     _, graph = split_evalmodule(RunEvalSource(first, split=split).config().get("evalmodule"))
     if not graph:
         raise ValueError(f"No evalmodule nodes in the composed config of {group_dir}.")
-    out_dir = ensure_dir(output_dir or group_dir / "eval")
-    written = run_group_eval(group_dir, graph=graph, split=split, out_dir=out_dir)
+    written = run_group_eval(group_dir, graph=graph, split=split, out_dir=None if output_dir is None else ensure_dir(output_dir))
     paths = [path for node_paths in written.values() for path in node_paths]
     _print_written(paths)
     teia_log("teia eval complete", run_dir=str(group_dir), outputs=len(paths))
