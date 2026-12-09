@@ -6,6 +6,7 @@ import json
 import os
 import pickle
 import sys
+import shutil
 import tempfile
 import torch
 import unittest
@@ -1305,6 +1306,20 @@ class RuntimeValidationTests(unittest.TestCase):
             self.assertEqual(stage_payload["train_mode"], "continued")
             self.assertEqual(stage_payload["parent_run_dir"], str(phase1_run_dir))
             self.assertTrue((phase2_run_dir / "config" / "conf" / "netmodule" / "custom.yaml").exists())
+
+    def test_continued_train_from_a_project_copied_elsewhere_stays_in_the_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            trained, copy = Path(tmp) / "cluster" / "project", Path(tmp) / "laptop" / "project"
+            self._write_snapshot_test_project(trained, token="before-edit")
+            parent = Path(train_project(project_dir=trained, overrides=["datamodule=custom", "netmodule=custom", "evalmodule=custom", "data_root=data"], run_name="phase-one", skip_post_test=True, skip_report=True, skip_export=True)["run_dir"])
+            self._give_weights(parent)
+            shutil.copytree(trained, copy, symlinks=True)
+            shutil.rmtree(trained)
+
+            child = train_project(from_run_dir=copy / parent.relative_to(trained), overrides=[], run_name="phase-two", skip_post_test=True, skip_report=True, skip_export=True)
+
+            self.assertEqual(Path(child["run_dir"]).parent, (copy / parent.relative_to(trained)).parent)
+            self.assertEqual(read_yaml(Path(child["run_dir"]) / "config" / "composed.yaml")["__project_dir__"], str(copy))
 
     def test_continued_train_checkpoint_policy_prefers_parent_run_selection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

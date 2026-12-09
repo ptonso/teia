@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -100,10 +101,23 @@ def compose_overlay_config(
 
 
 def load_saved_composed_config(run_dir: Path) -> dict[str, Any]:
+    """The run's ``composed.yaml``. When the run no longer sits where it was trained (copied from another machine,
+    or its folder moved), its project and layout paths move with it: the project keeps the place it had relative to
+    the run."""
     composed_path = Path(run_dir) / "config" / "composed.yaml"
     if not composed_path.exists():
         raise FileNotFoundError(f"Saved composed config not found: {composed_path}")
-    return read_yaml(composed_path)
+    saved = read_yaml(composed_path)
+    layout = saved.get("__runtime_layout__") or {}
+    recorded, here = layout.get("run_dir"), Path(run_dir).resolve()
+    if not recorded or Path(recorded).resolve() == here:
+        return saved
+    move = lambda path: os.path.normpath(here / os.path.relpath(path, recorded))
+    return {
+        **saved,
+        **({"__project_dir__": move(saved["__project_dir__"])} if saved.get("__project_dir__") else {}),
+        "__runtime_layout__": {**layout, **{key: move(layout[key]) for key in ("runs_root", "cache_root", "run_dir") if layout.get(key)}},
+    }
 
 
 def load_saved_overrides(run_dir: Path) -> list[str]:

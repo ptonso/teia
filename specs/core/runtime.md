@@ -108,6 +108,7 @@ Deterministic behavior is runtime-wide. `runtime.determinism.mode` applies to al
 ## Constraints
 
 - Relative path fields MUST resolve against `project_dir`.
+- A saved run that no longer sits where it was trained (copied from another machine, or its folder moved) MUST keep its project, `runs_root` and `cache_root` at the places they had relative to the run.
 - Continued `teia train` MUST reject a change to `datamodule._target_` or `netmodule._target_` (`ValueError` from `_validate_continued_train_compatibility`).
 - Continued `teia train` MUST raise `FileNotFoundError` when the parent run holds no checkpoint and no `--checkpoint` is given.
 - `data_root` existence MUST be validated before any snapshot is written, and a missing path raises `FileNotFoundError`. A `<scheme>:<id>` value is exempt and the engine node rejects an unknown scheme or id when it opens.
