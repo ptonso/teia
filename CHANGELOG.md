@@ -2,7 +2,7 @@
 
 Versioning rules: [specs/stability](specs/stability.md).
 
-## Unreleased
+## 0.3.0 - 2026-12-09
 
 ### Breaking
 
@@ -12,13 +12,14 @@ Versioning rules: [specs/stability](specs/stability.md).
 - A stratified `split_frame` deals each stratum its share of test and val. Before, the stratified order put the whole test split in the first stratum.
 - `SqlRows` resolves splits through `_explicit_frame` and `_whole_frame` like the other frame readers.
 - `teia infer` reads every split of a training layout by default (was the test split) and writes `<run-dir>/infer/<src name>/` by default. `predictions.jsonl` lines carry `source` (and `split`) in place of `sample_id`. Writers run only with `--render`, into `render/` (was `dataset/`), and receive one value per input. `CsvWriter` names a prediction column by its atom path (`cls.label`, was `label`).
+- `EvalSource` has the abstract methods `kind`, `members` and `summary`, so a custom source implements them.
 - `FrameRows.infer_source`, `bind_infer_source` and `InferSourceBindable` are removed: `bind_inference(src, splits)` and `InferenceBindable` replace them.
 
 ### Added
 
 - Cross-validation from the data. The top-level `folds` names a CSV (relative to `data_root`, or absolute) of `key` and `fold_0 ... fold_<K-1>` columns that splits the pool at `data_root` per fold, or of one `split` column for one run; teia never derives a split. `teia train` writes `fold_<k>/rep_<j>` runs and a reduced aggregate, `runtime.fold=<k>` trains one fold into the same group (and with `--from-run-dir <group>` continues that fold alone), and `${runtime.fold}`/`${runtime.seed}` pick per-fold inputs. A rerun resumes a group: finished runs are kept, unfinished ones retrain, and a larger `runtime.n_runs` adds replicas. `teia infer --run-dir <group>` predicts with every run (`--split test` gives every held-out fold, and lines carry `fold`), resolving `${runtime.*}` in `--src` and `--dst`. `artifacts/run.yaml` records `fold`, `folds` and `folds_hash`. Readers gain `iter_pool` and `split_key`. `teia sweep` scores trials over folds and replicas.
 - The group report reduces `after_pass` reruns (`eval/threshold-opt/`) and `walltime.yaml`, writes each fold's own `eval/`, `eval/pooled/` (every fold's test predictions scored together, once per replica) and `eval/folds/` (the study bundle over the folds).
-- `teia eval --experiment <dir>` compares every arm of an experiment, and `teia eval --run-dir <sweep_dir>` reports a sweep. Arms are runs or groups. The study bundle (`core/conf/compare/default.yaml`) writes a table of means with Student-t intervals over the fold values, differences to the baseline arm (paired when the arms share their folds and folds tables, Welch otherwise), a forest plot, training-curve bands and tiled views. `EvalSource` gains `kind`, `members` and `summary`.
+- `teia eval --experiment <dir>` compares every arm of an experiment, and `teia eval --run-dir <sweep_dir>` reports a sweep. Arms are runs or groups. The study bundle (`core/conf/compare/default.yaml`) writes a table of means with Student-t intervals over the fold values, differences to the baseline arm (paired when the arms share their folds and folds tables, Welch otherwise), a forest plot, training-curve bands and tiled views.
 - `teia infer --src` takes a training layout, one file or a folder for every reader with a bare form (image folder, files, audio, COCO and LabelMe without an extension, CSV and Parquet rows), `--split` restricts a layout, and `--render` writes the datamodule's writers. Inference prunes the data graph to what the model reads, so unlabelled input runs through label-reading graphs (yolo format, joins), and it needs no training data. It runs in fp32 unless `trainer.precision` is overridden, resolves `--src` from the current directory, and writes `infer.yaml`. Readers gain `has_layout`, `iter_instances` and `source_of`.
 - `OverlayWriter` renders vision predictions (boxes, rotated boxes, polygons, keypoints, class captions, mask tint), wired in the vision-cls, det, inst-seg, pose, obb and sem-seg datamodules. The tabular datamodules wire `CsvWriter` with `item.row`, so the render holds features, targets and predictions.
 - The export bundle's `runtime/run.py --src <file|folder> --dst D` predicts files, CSV rows or JSONL payloads into a `predictions.jsonl` with `source`.
