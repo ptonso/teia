@@ -2,7 +2,7 @@
 
 Versioning rules: [specs/stability](specs/stability.md).
 
-## Unreleased
+## 0.4.0 - 2026-12-09
 
 ### Added
 
