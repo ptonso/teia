@@ -13,6 +13,8 @@ Every stage takes the same overrides as `train`. Only `train` reads the live pro
 
 Running `teia <stage> --help` lists the current flags.
 
+To keep no weights, set `trainer.enable_checkpointing=false` (with the default `callbacks`; a group that defines a `ModelCheckpoint` still saves). The run then writes no `.ckpt` file, so `test`, `infer`, `export` and `--from-run-dir` have nothing to load. The eval of the finished run still happens.
+
 ## Where things land
 
 The run directory is `runs/<project>/<experiment>/<run>/`, set by `project=`, `experiment=` and `run_name=` ([experiments](experiments.md) says how to choose them). With `runtime.n_runs` above 1, or a `folds` table of `fold_*` columns, that path is a group directory that holds `group.yaml`, an aggregate `eval/` and one member per `rep_<j>`, or per `fold_<k>` holding its `rep_<j>`, each a complete run. Each stage adds to the same directory:

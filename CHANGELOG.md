@@ -2,6 +2,12 @@
 
 Versioning rules: [specs/stability](specs/stability.md).
 
+## Unreleased
+
+### Added
+
+- The `trainer` group lists `enable_checkpointing`, `limit_train_batches`, `limit_val_batches` and `limit_test_batches`, so `trainer.enable_checkpointing=false` trains without weights and the limits set without `++`.
+
 ## 0.3.0 - 2026-12-09
 
 ### Breaking
