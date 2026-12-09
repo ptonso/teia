@@ -26,6 +26,7 @@ Versioning rules: [specs/stability](specs/stability.md).
 ### Fixed
 
 - Listing a reader's files follows linked folders, so a dataset of linked split folders reads every file.
+- `teia train --from-run-dir` raises when the parent run holds no checkpoint and no `--checkpoint` is given (it trained from scratch, and recorded `parent_checkpoint: null`).
 - `SemanticConfusion` reports its metrics at full precision (was rounded to 6 decimals), so streamed and offline values agree.
 
 ## 0.2.0 - 2026-10-27

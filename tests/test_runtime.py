@@ -1190,6 +1190,7 @@ class RuntimeValidationTests(unittest.TestCase):
             root = Path(tmp)
             self._fold_project(root, 2)
             warmup = self._train_group(root, "runtime.n_runs=2", run_name="warmup")
+            self._give_weights(warmup)
             finetune = continue_group(
                 from_group=warmup, overrides=[], run_name="finetune", checkpoint=None, from_run_weights="last", skip_post_test=True, skip_report=True, skip_export=True
             )
@@ -1236,6 +1237,13 @@ class RuntimeValidationTests(unittest.TestCase):
             self.assertTrue((run_dir / "artifacts" / "stages" / "export.json").exists())
             self.assertEqual((run_dir / "export" / "token.txt").read_text(encoding="utf-8"), "before-edit")
 
+    @staticmethod
+    def _give_weights(path: Path) -> None:
+        """A ``last.ckpt`` in every run under ``path``, so a continuation has weights to name."""
+        for run in [path] if (path / "artifacts").is_dir() else [p.parent.parent for p in path.glob("fold_*/rep_*/artifacts/run.yaml")]:
+            (run / "checkpoints").mkdir(exist_ok=True)
+            (run / "checkpoints" / "last.ckpt").write_text("")
+
     def test_continued_train_uses_saved_snapshot_and_combined_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1250,6 +1258,7 @@ class RuntimeValidationTests(unittest.TestCase):
                 skip_export=True,
             )
             phase1_run_dir = Path(phase1_context["run_dir"])
+            self._give_weights(phase1_run_dir)
 
             (root / "conf" / "netmodule" / "custom.yaml").write_text(
                 "_target_: tests.test_runtime.SnapshotModule\n"
@@ -1391,6 +1400,11 @@ class RuntimeValidationTests(unittest.TestCase):
                     skip_report=True,
                     skip_export=True,
                 )
+
+            for path in [*phase1_run_dir.rglob("*.ckpt"), *phase1_run_dir.rglob("*.pt"), phase1_run_dir / "artifacts" / "stages" / "train.json", phase1_run_dir / "artifacts" / "metadata.json"]:
+                path.unlink(missing_ok=True)
+            with self.assertRaisesRegex(FileNotFoundError, "no checkpoint to continue from"):
+                train_project(from_run_dir=phase1_run_dir, overrides=[], run_name="no-weights", skip_post_test=True, skip_report=True, skip_export=True)
 
     def test_export_rehydrates_saved_snapshot_and_infer_is_dataset_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

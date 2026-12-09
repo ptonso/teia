@@ -1122,6 +1122,8 @@ def _prepare_train_bootstrap(
         selection=from_run_weights,
         explicit_checkpoint=checkpoint,
     )
+    if parent_checkpoint is None:
+        raise FileNotFoundError(f"{resolved_from_run_dir} holds no checkpoint to continue from: finish its training first, or pass --checkpoint.")
     return (
         config,
         hydra_payload,
