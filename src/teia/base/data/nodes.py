@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from math import prod
 from typing import Any, Callable, ClassVar, Literal, Protocol, get_args
 
+from teia.base.data.links import FileTree
+
 Phase = Literal["source", "preprocess", "augment", "eval", "target", "collate", "writer"]
 Stage = Literal["plan", "item", "stream", "batch"]
 Kind = Literal["read", "engine", "command", "transform", "join", "reshape", "collate", "write"]
@@ -128,6 +130,14 @@ class Reader(IoNode):
         it whole."""
         for split in ("train", "val", "test"):
             yield from self.iter_split(split)
+
+    def tree(self, root: Path) -> FileTree:
+        """The files under ``root``, on disk and in its ``links.tsv`` ([base/data/nodes](#links)), loaded once per root.
+        A file-based reader scans and opens its files through it."""
+        trees = self.__dict__.setdefault("_trees", {})
+        if root not in trees:
+            trees[root] = FileTree(root)
+        return trees[root]
 
     def split_key(self, key: Any, raw: Any) -> str:
         """The key of the folds table row that holds this item. By default the item key; a reader whose items are

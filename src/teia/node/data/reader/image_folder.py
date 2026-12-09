@@ -22,6 +22,7 @@ from teia.base.data.cache import IndexCacheMixin
 from teia.node.data._paths import (
     ClassNameMode,
     _SPLIT_DIR_NAMES,
+    IMAGE_EXTENSIONS,
     canonical_split_id,
     iter_images,
     resolve_class_name,
@@ -56,18 +57,19 @@ class ImageFolderReader(Reader, IndexCacheMixin):
     def cache_roots(self) -> list[Path]:
         root = self._root()
         split_dirs = [root / n for n in ("train", "val", "valid", "validation", "test") if (root / n).is_dir()]
-        return split_dirs or [root]
+        return [*(split_dirs or [root]), *self.tree(root).manifests]
 
     def cache_key_parts(self) -> tuple:
         return (str(self._root()), self.class_name_mode, f"image_folder-{self.multi_label}")
 
     def _scan(self) -> dict[str, list[tuple[str, Path, str | None]]]:
         root = self._root()
+        tree = self.tree(root)
         index: dict[str, list[tuple[str, Path, str | None]]] = {}
-        for path in iter_images(root):
+        for path in tree.files(root, IMAGE_EXTENSIONS):
             split, class_parts = split_and_class_parts(path.relative_to(root))
             class_name = resolve_class_name(class_parts, class_name_mode=self.class_name_mode)
-            index.setdefault(canonical_split_id(split), []).append((path.stem, path, class_name))
+            index.setdefault(canonical_split_id(split), []).append((path.stem, tree.resolve(path), class_name))
         return index
 
     def _ensure_index(self) -> dict[str, list[tuple[str, Path, str | None]]]:
@@ -80,7 +82,9 @@ class ImageFolderReader(Reader, IndexCacheMixin):
 
     def has_layout(self) -> bool:
         """A split folder (``train``, ``val``, ``test`` or their aliases) under the root makes it a training layout."""
-        return any(child.is_dir() and child.name.lower() in _SPLIT_DIR_NAMES for child in self._root().iterdir())
+        root = self._root()
+        tree = self.tree(root)
+        return any(name.lower() in _SPLIT_DIR_NAMES and tree.is_dir(root / name) for name in tree.names(root))
 
     def iter_instances(self, src: Path) -> Iterable[tuple[Any, Any]]:
         """One image file, or every image under a folder, each ``(path, None)``."""

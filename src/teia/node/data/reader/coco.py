@@ -77,8 +77,9 @@ class CocoReader(Reader):
         if split not in self.annotations:
             return
         root = self._root()
+        tree = self.tree(root)
         source = root / self.annotations[split]
-        payload = json.loads(source.read_text())
+        payload = json.loads(tree.resolve(source).read_text())
         categories = {c["id"]: c for c in payload["categories"]}
         by_image: dict[int, list[dict[str, Any]]] = defaultdict(list)
         for annotation in payload["annotations"]:
@@ -88,7 +89,7 @@ class CocoReader(Reader):
         for image in sorted(payload["images"], key=lambda i: i["id"]):
             anns = sorted(by_image[image["id"]], key=lambda a: a["id"])
             record: dict[str, Any] = {
-                "image_path": str(root / self.images_dir / image["file_name"]),
+                "image_path": str(tree.resolve(root / self.images_dir / image["file_name"])),
                 "boxes": torch.tensor([a["bbox"] for a in anns], dtype=torch.float32).reshape(-1, 4),
                 "labels": [self._label(categories[a["category_id"]]) for a in anns],
                 "ann_ids": [a["id"] for a in anns],

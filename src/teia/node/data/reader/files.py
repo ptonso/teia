@@ -39,9 +39,10 @@ class FilesReader(Reader, IndexCacheMixin):
 
     def _split_dir(self, split: str) -> Path | None:
         root = self._root()
+        tree = self.tree(root)
         for name in _SPLIT_DIRS.get(canonical_split_id(split), [split]):
             candidate = root / name / self.subdir
-            if candidate.is_dir():
+            if tree.is_dir(candidate):
                 return candidate
         return None
 
@@ -65,14 +66,15 @@ class FilesReader(Reader, IndexCacheMixin):
         if any(self._split_dir(split) is not None for split in ("train", "val", "test")):
             yield from super().iter_pool()
             return
-        for path in sorted((self._root() / self.subdir).glob(self.glob)):
-            if path.is_file():
-                yield path.stem, str(path)
+        root = self._root()
+        tree = self.tree(root)
+        for path in tree.glob(root / self.subdir, self.glob):
+            yield path.stem, str(tree.resolve(path))
 
     def iter_split(self, split: str) -> Iterable[tuple[Any, Any]]:
         directory = self._split_dir(split)
         if directory is None:
             return
-        for path in sorted(directory.glob(self.glob)):
-            if path.is_file():
-                yield path.stem, str(path)
+        tree = self.tree(self._root())
+        for path in tree.glob(directory, self.glob):
+            yield path.stem, str(tree.resolve(path))

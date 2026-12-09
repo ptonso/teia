@@ -49,6 +49,15 @@ Every data node is constructed from flat kwargs. `in_key`, `out_key`, `phase` an
 
 Two hooks serve a folds table ([core/datamodule](../../core/datamodule.md#folds)): `iter_pool() -> Iterable[(key, raw)]` yields every labelled item of the root whatever its split (default: the items of `train`, `val` and `test`), and `split_key(key, raw) -> str` names the table row of an item (default `str(key)`; a reader whose items are finer than the split unit returns the unit). Three hooks serve inference ([core/infer](../../core/infer.md)): `has_layout() -> bool` says whether the reader's root holds its training layout (default: any item in `train`, `val` or `test`); `iter_instances(src) -> Iterable[(key, raw)]` reads bare instances at `src` (one file or a folder of them), each `raw` shaped like a training item with every label part `None` (default: fail fast, the reader reads only its layout); `source_of(key, raw) -> str` names the input on its `predictions.jsonl` line (default `str(key)`, a path for file readers, `<file>#<row>` for rows).
 
+### Links
+
+A data root may hold a `links.tsv`: lines of `<path under the root><TAB><target>`, no header. Each line adds the file `<path>` to the root's tree, so a producer lists the heavy files instead of copying or linking each one. A target is absolute, or relative to the folder of `links.tsv`. Files on disk and entries form one tree: a reader's `split/images/` folder may hold real files, linked files, or both, and the labels a producer writes stay real files.
+
+`Reader.tree(root)` returns the `FileTree` of a root (`base/data/links.py`), loaded once per reader. A file-based reader scans (`files`, `glob`, `names`, `is_dir`) and opens (`resolve`) its files through it, so the readers that scan a tree (files, image folder, audio folder, LabelMe, COCO) read a manifest root with no other change, and an item's path is the file that holds its bytes. A reader whose cache signs a folder adds `FileTree.manifests` to the signed paths, so an edited manifest rescans. `iter_instances` (bare inference input) and the row readers read files on disk only.
+
+- **Checks.** A line must have two fields, a path that stays under the root, a target that is a file, and a path that is neither listed twice nor a file on disk. Each raises when the tree loads.
+- **Folds.** A manifest root is a pool like any other, and a folds table splits it by item key (the file stem), so one `links.tsv` serves every fold ([core/datamodule](../../core/datamodule.md#folds)).
+
 ### Engine
 
 The output-only source of a stream-mode datamodule. It owns one live simulator (a physics engine, a Gymnasium vector env, an API session) for the process, and is driven by the runner, never by graph wiring. It takes no `in`. It turns an action into signals: raw tensors of the simulated world, plus the pieces its simulator computes by name (an observation group, a reward, a termination flag). The graph decides which signals exist as items and what they mean.

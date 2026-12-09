@@ -19,13 +19,14 @@ Description:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, Iterable
 
 import torch
 
 from teia.base.data import Reader
-from teia.node.data._paths import iter_files, iter_images, resolve_root
+from teia.node.data._paths import iter_images, resolve_root
 from teia.node.data.reader.extension.base import ReaderExtension
 
 _SPLIT_DIRS = {"train": ("train",), "val": ("val", "valid", "validation"), "test": ("test",)}
@@ -66,18 +67,19 @@ class LabelmeReader(Reader):
         if self.extension is not None:
             self.extension.bind(root)
         for name in _SPLIT_DIRS.get(split, ()):
-            for path in iter_files(root / name, {".json"}):
+            for path in self.tree(root).files(root / name, {".json"}):
                 yield path.stem, self._item(path)
 
     def _item(self, path: Path) -> tuple[Any, ...]:
-        payload = json.loads(path.read_text())
+        tree = self.tree(self._root())
+        payload = json.loads(tree.resolve(path).read_text())
         boxes, labels = [], []
         for shape in payload["shapes"]:
             xs, ys = zip(*shape["points"])
             boxes.append([min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)])
             labels.append(shape["label"] if self.class_map is None else self.class_map[shape["label"]])
         record: dict[str, Any] = {
-            "image_path": str((path.parent / payload["imagePath"]).resolve()),
+            "image_path": str(tree.resolve(Path(os.path.normpath(path.parent / payload["imagePath"]))).resolve()),
             "boxes": torch.tensor(boxes, dtype=torch.float32).reshape(-1, 4),
             "labels": labels,
             "ann_ids": list(range(len(boxes))),

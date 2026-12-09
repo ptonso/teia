@@ -2,6 +2,12 @@
 
 Versioning rules: [specs/stability](specs/stability.md).
 
+## Unreleased
+
+### Added
+
+- A data root may hold a `links.tsv` of `<path under the root><TAB><target>` lines that adds files to the root's tree, so a producer lists the files instead of copying or linking them. The files, image folder, audio folder, LabelMe and COCO readers read it through `Reader.tree(root)` (`teia.base.data.FileTree`): real and linked files form one tree, and a folds table splits it like any pool. A bad line, a missing target or a path that is also on disk raises.
+
 ## 0.3.1 - 2026-12-09
 
 ### Added

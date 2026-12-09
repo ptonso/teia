@@ -4,6 +4,7 @@ Imported directly (``from teia.base.data import Reader, ...``), like ``teia.base
 """
 
 from teia.base.data.cache import IndexCacheMixin, signature_entry
+from teia.base.data.links import LINKS_FILE, FileTree
 from teia.base.data.nodes import (
     KINDS,
     PHASES,
@@ -30,6 +31,8 @@ from teia.base.data.nodes import (
 )
 
 __all__ = [
+    "LINKS_FILE",
+    "FileTree",
     "IoNode",
     "Reader",
     "Engine",
