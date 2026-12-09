@@ -1,6 +1,12 @@
-"""Pure statistics of arm comparison (specs/eval/reducer.md#arm-comparison).
+"""
+Statistics of arm comparison.
 
-The sample of an arm is the list of its fold values, or of its replica values when it has no folds.
+Source: common knowledge
+
+Description:
+  Private infrastructure, not a component (specs/eval/reducer.md#arm-comparison). The sample of an arm is the
+  list of its fold values, or of its replica values when it has no folds. Intervals are Student-t, differences
+  are paired when the arms share their folds and Welch otherwise.
 """
 
 from __future__ import annotations

@@ -29,6 +29,8 @@ _NOT_METRICS = ("_std", "_values")
 
 @dataclass(frozen=True, slots=True)
 class Arm:
+    """One source of the comparison: its ``sample`` of metric values, its ``folds`` (fold index to the data roots it held out) and its ``source``."""
+
     name: str
     source: EvalSource
     sample: dict[str, list[float]]
@@ -68,6 +70,7 @@ def metric_keys(sources: Sequence[EvalSource], metrics: Sequence[str] | None, ma
 
 
 def leaf_runs(source: EvalSource) -> list[EvalSource]:
+    """The runs under ``source``, itself when it is a run."""
     return [source] if source.kind() == "run" else [run for member in source.members() for run in leaf_runs(member)]
 
 
@@ -101,6 +104,7 @@ def read_arms(sources: Sequence[EvalSource], metrics: Sequence[str], baseline: s
 
 
 def arm_color(index: int) -> str:
+    """The colour of arm ``index``, cycling through the palette."""
     return _PALETTE[index % len(_PALETTE)]
 
 

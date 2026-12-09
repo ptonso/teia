@@ -12,7 +12,7 @@ Description:
 Adaptations:
   - Uses Teia shape contracts and datamodule-driven configuration around the upstream model.
 
-Taxonomy note (specs/delta/nn-taxonomy-reorg.md Part 4): this node has three modes (global-pool
+Taxonomy note: this node has three modes (global-pool
 vector / spatial-pyramid tuple / ViT token sequence), so its fan is mode-dependent — filed here at
 its dominant `one_to_one` use. The spatial-pyramid mode is a `one_to_many` use of this
 `one_to_one`-filed node; see `one_to_many/grid/README.md`. Not worth splitting unless a second
