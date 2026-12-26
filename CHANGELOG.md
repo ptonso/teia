@@ -10,6 +10,7 @@ Versioning rules: [specs/stability](specs/stability.md).
 - A project keeps its configs only in its plugin, `src/<package>/conf/`. The root `conf/` layer, `--config-dir` and `teia config init` are removed: move the files into the plugin and `pip install -e .`.
 - `compose_overlay_config` is now `compose_config(overrides)`, and `compose_project_config` takes only the overrides.
 - A run copies the project plugin's `conf/` into `run_dir/config/conf/`, and replay composes from that copy.
+- `GraphEncoder` and its leaves (`graph_{gatv2,gin,graphormer,sage,transformer}`) are removed. The graph tasks, their data nodes and `NodePack`/`NodeUnpack` stay. A project that uses the encoder copies it from 0.4.0 into its own package.
 
 ## 0.4.0 - 2026-12-09
 
