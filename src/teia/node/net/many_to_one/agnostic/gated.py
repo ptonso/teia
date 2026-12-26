@@ -5,7 +5,7 @@ Source: common knowledge
 
 Description:
   Learns a softmax-normalized scalar gate per input from their concatenation, then returns the
-  gated weighted sum — a soft, learned alternative to a fixed ``concat.py``/``sum.py`` in the
+  gated weighted sum: a soft, learned alternative to a fixed ``concat.py``/``sum.py`` in the
   fusion family.
 """
 
@@ -25,7 +25,7 @@ class GatedFusion(TeiaNode):
     """``in: [feat.<a>, feat.<b>, …]`` (same shape ``[B, D]``)  ``out: feat.<fused>``
 
     Computes an ``n_inputs``-way softmax gate from the concatenation of all inputs, then returns
-    the gate-weighted sum — each input's contribution is learned rather than fixed.
+    the gate-weighted sum, so each input's contribution is learned.
     """
 
     def build_module(self, **kwargs: Any) -> None:
