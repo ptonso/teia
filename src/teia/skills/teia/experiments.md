@@ -22,7 +22,7 @@ If the hypothesis has two factors you cannot name, the experiment is two experim
 | `experiment` | One hypothesis, as a kebab-case slug built around the varied factor. Every run under it differs only in that factor. | `aug-vs-none`, `does-pretraining-help` |
 | `run` | The varied level first, then the controls pinned away from the task default. | `aug-on_lr1e-3_bs64` |
 
-Set them with `project=<p> experiment=<e> run_name=<r>`. These are ordinary overrides, so a script can append more overrides after them. The `--run-name` flag does the same and wins over `run_name=`, but argparse needs it after every override. Name the comparison arm `baseline`, so every experiment has one.
+Set them with `project=<p> experiment=<e> run_name=<r>`. These are ordinary overrides, so a script can append more overrides after them. The `--run-name` flag does the same and wins over `run_name=`. Place it before or after all the overrides, never between two of them. Name the comparison arm `baseline`, so every experiment has one.
 
 Rules that keep `runs/` readable:
 

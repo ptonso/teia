@@ -9,6 +9,8 @@ The most reliable way to write a config file is to start from a real one that is
 3. Change what differs, and select it (`netmodule=<task>/<new-name>`, or `node/net/head@netmodule.head=<new-name>` for a leaf).
 4. Validate: `teia config lint`, then a one-batch pre-flight ([validate in layers](SKILL.md#ground-rules)).
 
+A setup that a study names (a tuned configuration, one arm of a comparison) is a module of its own over the shared base: it mounts the base with `- /netmodule/<task>/<base>@_here_` and sets only what differs, so the diff between two setups is their two short files. Scalars of the run itself (epochs, validation cadence, seeds) stay on the command line of the run script.
+
 To own a task's three modules outright, print each with `teia config show <group>=<option> --resolved` and save it under a new name in the plugin.
 
 ## The three shapes
