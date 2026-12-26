@@ -2,17 +2,18 @@
 
 Versioning rules: [specs/stability](specs/stability.md).
 
-## Unreleased
+## 0.5.0 - 2026-12-26
 
 ### Breaking
 
 - `teia init` makes a folder a teia plugin and no longer creates a root `conf/`. `--project-root` is now a positional path. `teia plugin init` is folded into it, and `teia plugin check` is now `teia init --check`.
 - A project keeps its configs only in its plugin, `src/<package>/conf/`. The root `conf/` layer, `--config-dir` and `teia config init` are removed: move the files into the plugin and `pip install -e .`.
-- `compose_overlay_config` is now `compose_config(overrides)`, and `compose_project_config` takes only the overrides.
+- `compose_overlay_config` is now `compose_config(overrides)`, and `compose_project_config` takes only the overrides. `resolve_conf_layout` takes no argument, and `train_project`, `train_group` and `run_sweep` lose `config_dir`.
 - A run copies the project plugin's `conf/` into `run_dir/config/conf/`, and replay composes from that copy.
 - `GraphEncoder` and its leaves (`graph_{gatv2,gin,graphormer,sage,transformer}`) are removed. The graph tasks, their data nodes and `NodePack`/`NodeUnpack` stay. A project that uses the encoder copies it from 0.4.0 into its own package.
 - `Split` is removed. Any number of nodes can list the same key in their `in`.
-- `grad_checkpointing` of `TimmEncoder` and `HFEncoder` is an int: 0 none, 1 every block, k blocks 0, k, 2k. Replace `true` with `1` and `false` with `0`. A model without blocks takes only 0 or 1.
+- `grad_checkpointing` of `TimmEncoder` is an int: 0 none, 1 every block, k blocks 0, k, 2k. Replace `true` with `1` and `false` with `0`. A model without blocks takes only 0 or 1.
+- A run that trained `TimmEncoder` in the pooled mode on a plain ViT, DINOv3 or EVA model with an earlier version holds the attention pool described below, and its checkpoint no longer loads by default. Add `netmodule.<encoder>.global_pool=null ++netmodule.<encoder>.model_args.global_pool=map` to test, infer or continue it.
 - `TimmEncoder` refuses `global_pool: map` on a model whose weights hold no attention pool, and raises when two output modes are set together.
 
 ### Results may change
