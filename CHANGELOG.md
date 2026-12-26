@@ -11,6 +11,7 @@ Versioning rules: [specs/stability](specs/stability.md).
 - `compose_overlay_config` is now `compose_config(overrides)`, and `compose_project_config` takes only the overrides.
 - A run copies the project plugin's `conf/` into `run_dir/config/conf/`, and replay composes from that copy.
 - `GraphEncoder` and its leaves (`graph_{gatv2,gin,graphormer,sage,transformer}`) are removed. The graph tasks, their data nodes and `NodePack`/`NodeUnpack` stay. A project that uses the encoder copies it from 0.4.0 into its own package.
+- `Split` is removed. Any number of nodes can list the same key in their `in`.
 
 ## 0.4.0 - 2026-12-09
 
