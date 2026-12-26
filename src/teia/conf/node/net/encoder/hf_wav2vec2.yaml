@@ -1,0 +1,15 @@
+# wav2vec 2.0 base (arXiv:2006.11477), over 16 kHz mono waveforms.
+_target_: teia.node.net.one_to_one.agnostic.hf.HFEncoder
+model_name: facebook/wav2vec2-base
+pretrained: true
+freeze: true
+model_class: AutoModel
+submodule: null
+pool: mean
+tokens: false
+prefix_tokens: 0
+layer: null
+frozen_blocks: 0
+grad_checkpointing: 0
+model_args: {}
+forward_args: {}

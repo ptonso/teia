@@ -1,0 +1,15 @@
+# DINOv2 ViT-S/14 (arXiv:2304.07193), over images normalized with the ImageNet statistics.
+_target_: teia.node.net.one_to_one.agnostic.hf.HFEncoder
+model_name: facebook/dinov2-small
+pretrained: true
+freeze: true
+model_class: AutoModel
+submodule: null
+pool: cls
+tokens: false
+prefix_tokens: 1
+layer: null
+frozen_blocks: 0
+grad_checkpointing: 0
+model_args: {}
+forward_args: {}

@@ -21,6 +21,7 @@ Versioning rules: [specs/stability](specs/stability.md).
 
 ### Added
 
+- `HFEncoder` (`hf_dinov2`, `hf_wav2vec2`, `hf_whisper`) wraps a transformers encoder that reads one tensor: images, video, waveforms, spectrograms. `submodule` picks one part of a larger model, `frozen_blocks` and `_layer_id` work as in `TimmEncoder`. It returns the mean, the first token, the model's own pooler or the token sequence, from the final or any hidden layer. It asks for `transformers` when a run selects it.
 - `TimmEncoder` reshapes a ViT after its weights load: `img_size` and `patch_size` (timm's `set_input_size`), `depth` (keep the first blocks), `frozen_blocks` (freeze what comes before the blocks and the first blocks). `grid` returns the pooled vector and the patch tokens, `chunk_checkpoint: false` chunks without recomputation, and `model_args` passes any other option to `timm.create_model`. Every ViT parameter carries `_layer_id` for layer-wise rate decay.
 
 ## 0.4.0 - 2026-12-09

@@ -1,0 +1,15 @@
+# Whisper tiny encoder (arXiv:2212.04356), over log-mel spectrograms [80, 3000] (30 s at 16 kHz).
+_target_: teia.node.net.one_to_one.agnostic.hf.HFEncoder
+model_name: openai/whisper-tiny
+pretrained: true
+freeze: true
+model_class: AutoModel
+submodule: encoder
+pool: mean
+tokens: false
+prefix_tokens: 0
+layer: null
+frozen_blocks: 0
+grad_checkpointing: 0
+model_args: {}
+forward_args: {}

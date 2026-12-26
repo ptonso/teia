@@ -8,7 +8,7 @@ How teia manages dependencies across a flexible component landscape: which depen
 
 There are three layers, each with one source of truth. Core dependencies live in `teia`'s `pyproject.toml`. Flexible groups are pyproject extras, read at runtime from installed distribution metadata. Component-particular dependencies are declared nowhere and resolved reactively by name.
 
-Walk-through: components import optional packages plainly (`import cv2`). When an instantiate or engine stage fails with a dependency-shaped error, teia trial-imports every `_target_` module in the composed config, collects everything missing, matches those names against the extras of the installed distributions, and prints one exact command that solves the run.
+Walk-through: a component that wraps an optional package calls `require_dependency` when it is built and imports the package in the same method, so its module loads without the package. A component may also import it plainly (`import cv2`). When an instantiate or engine stage fails with a dependency-shaped error, teia trial-imports every `_target_` module in the composed config, collects everything missing, matches those names against the extras of the installed distributions, and prints one exact command that solves the run.
 
 ## Language
 
