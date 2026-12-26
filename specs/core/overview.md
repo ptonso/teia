@@ -32,19 +32,19 @@ Scenario: `teia train task=tabular-cls data_root=/data/adult` trains, captures t
 ### User workflow
 
 1. Install the runtime and component libraries. Optional dependency groups are resolved per run at the instantiate/engine boundary, not by a modality extra (see [deps](deps.md)).
-2. Optionally `teia config init` to write thin project override stubs (`conf/node/net/head/custom.yaml`, `conf/node/data/reader/custom.yaml`).
-3. Select a run with Hydra overrides and edit the stubs.
+2. `teia init` makes the project a plugin; `pip install -e .` registers its configs.
+3. Write configs in `src/<package>/conf/` and select a run with Hydra overrides.
 4. Run `teia train`, `teia test`, `teia infer`, `teia export` or `teia eval`. See [cli](cli.md).
 
 ### Config source of truth
 
-Hydra and OmegaConf are the only configuration system. The installed package is the config source of truth, and `teia config init` writes only thin overrides. The project `conf/` tree is authoritative for `teia train`, a continued phase is authoritative on its parent run snapshot, and the immutable `run_dir/config/conf/` snapshot is authoritative for `test`, `infer`, `export` and `eval`.
+Hydra and OmegaConf are the only configuration system. The installed packages, the project's plugin included, are the config source of truth for `teia train`. A continued phase is authoritative on its parent run snapshot, and the immutable `run_dir/config/conf/` snapshot is authoritative for `test`, `infer`, `export` and `eval`.
 
 ### Run directory
 
 `runs_root/<run_parts...>/` holds:
 
-- `config/`: config snapshots (project overlay, `composed.yaml`, `overrides.yaml`, `hydra.yaml`).
+- `config/`: config snapshots (project plugin configs, `composed.yaml`, `overrides.yaml`, `hydra.yaml`).
 - `logs/`: stage logs and the per-epoch logger CSV.
 - `eval/`: eval-graph artifacts (`*.{png,csv,yaml}` including `summary.yaml`, plus `walltime.yaml`).
 - `infer/`: inference outputs, or an explicit target.
@@ -53,7 +53,7 @@ Hydra and OmegaConf are the only configuration system. The installed package is 
 
 ### Extension interfaces
 
-Custom `LightningDataModule` and `LightningModule` targets, custom config groups under the project `conf/`, custom eval, callback, logger, infer and export components, and component-library config trees that overlay through an auto-discovered `hydra.searchpath` plugin. A custom metric or plot is an ordinary component: subclass the ABC in [base/eval/nodes](../base/eval/nodes.md) and wire it in an evalmodule.
+Custom `LightningDataModule` and `LightningModule` targets, custom config groups in the project plugin's `src/<package>/conf/`, custom eval, callback, logger, infer and export components, and component-library config trees that overlay through an auto-discovered `hydra.searchpath` plugin. A custom metric or plot is an ordinary component: subclass the ABC in [base/eval/nodes](../base/eval/nodes.md) and wire it in an evalmodule.
 
 ## Constraints
 

@@ -100,7 +100,7 @@ The purpose folder is an interface label. The `_target_` names the Python compon
 A module is packaged at its group (`datamodule`, `netmodule`, `evalmodule`). It mounts leaves under aliases and wires them. A project netmodule, for example:
 
 ```yaml
-# <project>/conf/netmodule/vision-cls/mlp_pets.yaml
+# src/<package>/conf/netmodule/vision-cls/mlp_pets.yaml
 defaults:
   - /node/net/encoder@encoder: mlp_image
   - /node/net/head@head: linear
@@ -139,9 +139,9 @@ A node swap replaces the leaf's `_target_` and parameters and keeps the module's
 
 ### Config layers
 
-Composition searches several layers with the same group layout: the core skeleton (`teia/core/conf`), the project overlay (`<project>/conf`), and the `conf/` of every installed package, `teia` and each plugin. A config path names one file in one layer, so no layer overrides another.
-- **Every selected option is checked.** After composition, each option the run selects (task, modules, every mounted leaf, every system group) is looked up in every layer, and a path found in more than one fails the run with the path and the layers that ship it. A project file at the path of an installed option is such a clash: give it a new name and select it.
-- **Every duplicate is reported.** `teia config lint` reports each path shipped by more than one layer as `duplicate`, selected or not, and `teia plugin check` turns one in the plugin's own files into an error ([plugin](../plugin.md)).
+Composition searches several layers with the same group layout: the core skeleton (`teia/core/conf`) and the `conf/` of every installed package, `teia` and each plugin. A project keeps its configs in its own plugin, so it has one config tree, `src/<package>/conf/`. A config path names one file in one layer, so no layer overrides another.
+- **Every selected option is checked.** After composition, each option the run selects (task, modules, every mounted leaf, every system group) is looked up in every layer, and a path found in more than one fails the run with the path and the layers that ship it. A project file at the path of another package's option is such a clash: give it a new name and select it.
+- **Every duplicate is reported.** `teia config lint` reports each path shipped by more than one layer as `duplicate`, selected or not, and `teia init --check` turns one in the plugin's own files into an error ([plugin](../plugin.md)).
 
 ### data_root
 
@@ -150,13 +150,9 @@ Composition searches several layers with the same group layout: the core skeleto
 - **`data=` and `data_dir=` are rejected.** Before composition, the composer fails with "use `data_root=<path>`".
 - **Path-valued module selections are rejected.** A module-group selection whose value looks like a path (`datamodule=/x/data.yaml`) is rejected with the same hint.
 
-### teia config init
+### Run snapshot
 
-Writes a thin project overlay only:
-- `conf/node/net/head/custom.yaml`, `conf/node/net/loss/custom.yaml` and `conf/node/data/reader/custom.yaml` stubs.
-- With `--from task=<name>`, it also writes the fully resolved `conf/{datamodule,netmodule,evalmodule}/mine/<name>.yaml`.
-
-It never duplicates the package tree. `teia train` snapshots only the project overlay, and replay re-composes against the installed package.
+`teia train` copies the `conf/` of the project's plugin (the installed layers under `<project>/src/`) into `run_dir/config/conf/`. Replay composes from core with that snapshot laid over it, so a later edit to the project's configs leaves an old run unchanged. Other packages are re-read as installed.
 
 ## Extending
 

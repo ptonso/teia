@@ -27,7 +27,7 @@ Scenario: `teia sweep task=vision-cls data_root=/ds runtime.n_runs=3 sweep.objec
 
 ### Command
 
-`teia sweep [--project-dir D] [--config-dir D] [--run-name N] <overrides...>`. There is no `--from-run-dir`, `--checkpoint` or `--cfg`.
+`teia sweep [--project-dir D] [--run-name N] <overrides...>`. There is no `--from-run-dir`, `--checkpoint` or `--cfg`.
 
 ### Dimensions
 

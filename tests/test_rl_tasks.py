@@ -17,7 +17,7 @@ TASKS = {
 
 
 def _build(project: Path, task: str):
-    cfg = compose_project_config(project, overrides=[f"task={task}", "datamodule.env.num_envs=2"])
+    cfg = compose_project_config(overrides=[f"task={task}", "datamodule.env.num_envs=2"])
     contract = instantiate(cfg["task"])
     dm = instantiate({"_target_": "teia.core.datamodule.executor.TeiaDataModule", "_recursive_": False, "data_root": cfg["data_root"], **cfg["datamodule"]})
     dm.bind_contract(contract)

@@ -29,8 +29,9 @@ from teia.core.eval.runner import required_splits, run_offline_eval, split_evalm
 from teia.core.capture.walltime import WalltimeCallback
 from teia.core.datamodule.folds import folds_path
 from teia.core.runtime.run_descriptor import finish_run_stage, start_run_descriptor
+from teia.core.config.layers import project_conf_layers
 from teia.core.runtime.composer import (
-    compose_overlay_config,
+    compose_config,
     compose_run_config,
     compose_run_config_tree,
     load_saved_composed_config,
@@ -61,7 +62,6 @@ from teia.core.utils import (
 
 def train_project(
     project_dir: Path | None = None,
-    config_dir: Path | None = None,
     overrides: list[str] | None = None,
     run_name: str | None = None,
     checkpoint: str | None = None,
@@ -76,13 +76,12 @@ def train_project(
         config,
         hydra_payload,
         resolved_project_dir,
-        source_conf_root,
+        source_conf_roots,
         resolved_overrides,
         lineage,
         initial_checkpoint,
     ) = _prepare_train_bootstrap(
         project_dir=project_dir,
-        config_dir=config_dir,
         overrides=overrides or [],
         checkpoint=checkpoint,
         from_run_dir=from_run_dir,
@@ -96,7 +95,7 @@ def train_project(
         project_dir=resolved_project_dir,
         config=config,
         hydra_payload=hydra_payload,
-        source_conf_root=source_conf_root,
+        source_conf_roots=source_conf_roots,
         run_name=run_name,
         overrides=resolved_overrides,
         parent_dir=parent_dir,
@@ -770,7 +769,7 @@ def _prepare_train_context(
     project_dir: Path,
     config: dict[str, Any],
     hydra_payload: dict[str, Any],
-    source_conf_root: Path,
+    source_conf_roots: list[Path],
     run_name: str | None,
     overrides: list[str],
     parent_dir: Path | None = None,
@@ -794,7 +793,7 @@ def _prepare_train_context(
         "config": config,
         "overrides": list(overrides),
         "report_cache": {},
-        "source_conf_root": source_conf_root,
+        "source_conf_roots": source_conf_roots,
         "hydra_config": hydra_payload,
     }
 
@@ -853,10 +852,9 @@ def _prepare_snapshot_stage(
 
 def _persist_train_snapshots(context: dict[str, Any]) -> None:
     config_dir = ensure_dir(Path(context["config_dir"]))
-    source_conf_root = Path(context["source_conf_root"])
     snapshot_root = ensure_dir(config_dir / "conf")
-    if source_conf_root.exists():
-        copy_tree(source_conf_root, snapshot_root)
+    for source in context["source_conf_roots"]:
+        copy_tree(source, snapshot_root)
     write_yaml(config_dir / "composed.yaml", context["config"])
     write_yaml(config_dir / "overrides.yaml", {"overrides": context.get("overrides", [])})
     write_yaml(config_dir / "hydra.yaml", context.get("hydra_config") or {})
@@ -1071,33 +1069,25 @@ def _resolve_checkpoint(stage: str, checkpoint: str | None, config: dict[str, An
 def _prepare_train_bootstrap(
     *,
     project_dir: Path | None,
-    config_dir: Path | None,
     overrides: list[str],
     checkpoint: str | None,
     from_run_dir: Path | None,
     from_run_weights: str,
-) -> tuple[dict[str, Any], dict[str, Any], Path, Path, list[str], dict[str, Any], str | None]:
+) -> tuple[dict[str, Any], dict[str, Any], Path, list[Path], list[str], dict[str, Any], str | None]:
     if from_run_dir is None:
         resolved_project_dir = Path(project_dir or ".").resolve()
-        source_conf_root = Path(config_dir).resolve() if config_dir else (resolved_project_dir / "conf")
-        config, hydra_payload = compose_overlay_config(
-            project_dir=resolved_project_dir,
-            config_dir=config_dir,
-            overrides=overrides,
-        )
+        config, hydra_payload = compose_config(overrides)
         config["__project_dir__"] = str(resolved_project_dir)
         return (
             config,
             hydra_payload,
             resolved_project_dir,
-            source_conf_root,
+            [layer.path for layer in project_conf_layers(resolved_project_dir)],
             list(overrides),
             {"train_mode": "fresh", "parent_run_dir": None, "parent_checkpoint": None, "from_run_weights": None},
             checkpoint,
         )
 
-    if config_dir is not None:
-        raise ValueError("Continued training does not support --config-dir; use --from-run-dir only.")
     if project_dir is not None:
         raise ValueError("Continued training does not support --project-dir; use --from-run-dir only.")
 
@@ -1128,7 +1118,7 @@ def _prepare_train_bootstrap(
         config,
         hydra_payload,
         resolved_project_dir,
-        source_conf_root,
+        [source_conf_root],
         combined_overrides,
         {
             "train_mode": "continued",

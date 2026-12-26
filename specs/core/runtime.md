@@ -6,9 +6,9 @@ Related: **Read first** [overview](overview.md), [config](config.md). **See also
 
 The Lightning execution engine in `teia.core`. It turns a composed config or a saved run snapshot into an executed `train`, `test`, `infer`, `export` or `eval` stage, produces the run layout, and enforces the safety guards.
 
-The runtime always bootstraps through Hydra: the installed package is the source of truth and the project `conf/` is a thin `searchpath` overlay. The public contract is the routed datamodule and module surface, not task-specific stage runners.
+The runtime always bootstraps through Hydra: the installed package is the source of truth and the project's configs are one of its plugins. The public contract is the routed datamodule and module surface, not task-specific stage runners.
 
-Walk-through: every stage composes or rehydrates a config, validates it, applies the RAM guard, builds the datamodule and module, loads a checkpoint, runs, and performs follow-on work. `train` snapshots only the project overlay. The other stages re-compose from that snapshot and replay the saved training overrides before any stage-specific overrides.
+Walk-through: every stage composes or rehydrates a config, validates it, applies the RAM guard, builds the datamodule and module, loads a checkpoint, runs, and performs follow-on work. `train` snapshots only the project plugin's configs. The other stages re-compose from that snapshot and replay the saved training overrides before any stage-specific overrides.
 
 ## Language
 
@@ -34,7 +34,7 @@ Walk-through: every stage composes or rehydrates a config, validates it, applies
 
 ### Stage flows
 
-- **train**: fresh from `project_dir/conf`, or continued from `from_run_dir/config/conf/` (replaying parent overrides). Validate `data_root`, resolve a new child run, snapshot the overlay plus `composed.yaml`, `overrides.yaml` and `hydra.yaml`, build, load the parent checkpoint when continuing, fit, resolve the downstream checkpoint, then optionally test, run the eval graph and export.
+- **train**: fresh from the installed packages, or continued from `from_run_dir/config/conf/` (replaying parent overrides). Validate `data_root`, resolve a new child run, snapshot the project plugin's `conf/` ([config](config.md#run-snapshot)) plus `composed.yaml`, `overrides.yaml` and `hydra.yaml`, build, load the parent checkpoint when continuing, fit, resolve the downstream checkpoint, then optionally test, run the eval graph and export.
 - **test**: rehydrate the snapshot, rebuild, load the checkpoint, run the capture pass, run the eval graph.
 - **eval**: rehydrate one or more snapshots and run the eval graph offline from each run's capture store, with no model, datamodule or trainer (see [cli](cli.md)).
 - **infer**: rehydrate in fp32, rebind the datamodule to the input source, predict, and write `infer/<src name>/predictions.jsonl` and `infer.yaml` (or under `--dst`), plus `render/` with `--render` ([infer](infer.md)).

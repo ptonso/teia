@@ -90,7 +90,7 @@ def _sweep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, overrides: list[str]
         return {}
 
     monkeypatch.setattr(sweep, "train_project", fake_train)
-    sweep_dir, best = sweep.run_sweep(project_dir=tmp_path, config_dir=None, overrides=overrides, run_name="s")
+    sweep_dir, best = sweep.run_sweep(project_dir=tmp_path, overrides=overrides, run_name="s")
     return sweep_dir, best, calls
 
 
@@ -127,4 +127,4 @@ def test_run_sweep_fails_before_any_trial(tmp_path: Path, monkeypatch: pytest.Mo
 
     monkeypatch.setattr(sweep, "train_project", forbidden)
     with pytest.raises(ValueError, match=message):
-        sweep.run_sweep(project_dir=tmp_path, config_dir=None, overrides=overrides, run_name="s")
+        sweep.run_sweep(project_dir=tmp_path, overrides=overrides, run_name="s")

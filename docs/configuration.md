@@ -16,7 +16,7 @@ teia train task=vision-cls data_root=/data/pets
 
 `task=` picks the preset: a datamodule, a linear probe, the evaluation, and the task contract that validates their wiring. The probe is a one-layer network that proves the data and the contract work end to end and is not meant to perform. `data_root=` is the only dataset knob.
 
-To train a real network, write a netmodule in your project's `conf/` (start from `teia config show netmodule=vision-cls/linear_probe`), keep its inputs, objective and `capture:` map, and select it:
+To train a real network, write a netmodule in your project's `src/<package>/conf/` (start from `teia config show netmodule=vision-cls/linear_probe`), keep its inputs, objective and `capture:` map, and select it:
 
 ```bash
 teia train task=vision-cls netmodule=vision-cls/resnet18_pets data_root=/data/pets
@@ -46,12 +46,7 @@ Drop the task and select (or write) the three modules yourself:
 teia train datamodule=vision-cls/image_folder netmodule=vision-cls/linear_probe evalmodule=cls/default data_root=...
 ```
 
-Without `task=` there is no contract check, only the graph's own wiring checks. To start from a task and own everything, materialize it:
-
-```bash
-teia config init --from task=vision-cls      # writes conf/{datamodule,netmodule,evalmodule}/mine/vision-cls.yaml
-teia train datamodule=mine/vision-cls netmodule=mine/vision-cls evalmodule=mine/vision-cls data_root=...
-```
+Without `task=` there is no contract check, only the graph's own wiring checks.
 
 ## How the config tree is laid out
 
@@ -68,19 +63,20 @@ trainer/ callbacks/ …    run-wide settings
 
 A leaf never says where it goes or what it reads. A module mounts leaves under names and wires their `in`/`out` keys. A netmodule ends with a `capture:` map naming which outputs leave the net for evaluation.
 
-## Your project overlay
+## Your project's configs
 
-A `conf/` directory in your project is layered on top of the installed config. Put new files there under new names and select them:
+A project is a teia plugin, and its configs live in one place, `src/<package>/conf/`, with the same group layout as the installed packages. Create it once, then put new files there under new names and select them:
 
 ```bash
-teia config init                          # stubs: conf/node/net/{head,loss}/custom.yaml, conf/node/data/reader/custom.yaml
+teia init                                 # creates the files a plugin needs
+pip install -e .                          # registers src/<package>/conf
 teia config list                          # the layers, in order
 teia config show netmodule=vision-cls/linear_probe --resolved
 teia config explain task=vision-cls netmodule=vision-cls/linear_probe
 teia config lint
 ```
 
-A project file at the same path as a packaged option does not override it; give it a new name.
+A project file at the same path as a packaged option does not override it; give it a new name. Each run copies the project's configs into its run directory, and later stages replay that copy.
 
 ## Determinism
 

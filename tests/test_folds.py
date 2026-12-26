@@ -63,10 +63,10 @@ def test_folds_table_rejects_a_malformed_table(tmp_path: Path, header: list[str]
 
 
 def test_runtime_values_interpolate_and_data_root_stays_the_pool(tmp_path: Path) -> None:
-    from teia.core.runtime.composer import compose_overlay_config
+    from teia.core.runtime.composer import compose_config
 
     overrides = ["task=tabular-cls", "data_root=data/pool", "runtime.seed=4", "runtime.fold=2", "folds=folds_s${runtime.seed}.csv"]
-    config, _ = compose_overlay_config(project_dir=tmp_path, overrides=overrides)
+    config, _ = compose_config(overrides)
     assert (config["data_root"], config["folds"]) == ("data/pool", "folds_s4.csv")
 
 

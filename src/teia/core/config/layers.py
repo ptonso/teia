@@ -38,7 +38,7 @@ def plugin_conf_layers() -> list[ConfLayer]:
     """Conf dirs contributed by Hydra search-path plugins (e.g. an installed component library).
 
     Hydra mounts these at compose time via its own ``SearchPathPlugin`` registry, independent of
-    ``resolve_conf_layout``'s primary/project layers. We rediscover them here so anything that
+    ``resolve_conf_layout``'s primary layer. We rediscover them here so anything that
     walks the *real* conf tree outside of an actual Hydra compose call (``teia config
     list/tree/show/explain/lint``) sees the same group inventory Hydra will, without hardcoding
     or naming any specific plugin.
@@ -67,22 +67,15 @@ class ConfLayout:
     def ordered(self) -> list[ConfLayer]:
         return [self.primary, *self.searchpath]
 
-    @property
-    def project(self) -> ConfLayer | None:
-        for layer in self.searchpath:
-            if layer.label == "project":
-                return layer
-        return None
+
+def resolve_conf_layout() -> ConfLayout:
+    return ConfLayout(primary=core_conf_layer(), searchpath=plugin_conf_layers())
 
 
-def resolve_conf_layout(project_dir: Path, config_dir: Path | None = None) -> ConfLayout:
-    primary = core_conf_layer()
-    overlay_root = Path(config_dir).resolve() if config_dir is not None else (Path(project_dir).resolve() / "conf")
-    searchpath: list[ConfLayer] = []
-    if overlay_root.exists():
-        searchpath.append(_layer("project", overlay_root))
-    searchpath.extend(plugin_conf_layers())
-    return ConfLayout(primary=primary, searchpath=searchpath)
+def project_conf_layers(project_dir: Path) -> list[ConfLayer]:
+    """The installed plugin layers whose source is the project's own ``src/``."""
+    src = Path(project_dir).resolve() / "src"
+    return [layer for layer in plugin_conf_layers() if layer.label != "teia" and layer.path.resolve().is_relative_to(src)]
 
 
 def duplicate_paths(layout: ConfLayout) -> dict[str, list[ConfLayer]]:
@@ -111,4 +104,4 @@ def raise_if_ambiguous(layout: ConfLayout, choices: Mapping[str, Any]) -> None:
     clashes = {rel: labels for rel, labels in clashes.items() if len(labels) > 1}
     if clashes:
         lines = "\n".join(f"  {rel} is shipped by {' and '.join(labels)}" for rel, labels in clashes.items())
-        raise ValueError(f"Selected config options exist in more than one layer:\n{lines}\nA config path must be unique across installed packages and the project: rename one copy.")
+        raise ValueError(f"Selected config options exist in more than one layer:\n{lines}\nA config path must be unique across installed packages: rename one copy.")

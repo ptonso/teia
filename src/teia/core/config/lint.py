@@ -6,7 +6,7 @@ import re
 
 import yaml
 
-from teia.core.config.layers import ConfLayout, duplicate_paths, resolve_conf_layout
+from teia.core.config.layers import ConfLayout, duplicate_paths, project_conf_layers, resolve_conf_layout
 
 _PACKAGE_DIRECTIVE_RE = re.compile(r"^#\s*@package\s")
 _PACKAGE_ADDRESS_RE = re.compile(r"^#\s*@package\s+(\S+)\s*$")
@@ -18,8 +18,8 @@ _MAX_COMMENT_LINES = 2
 _PRESET_SCALARS = frozenset({"seed", "data_root", "epochs", "project", "experiment"})
 _SYSTEM_GROUPS = {"trainer", "runtime", "callbacks", "loggers", "train", "test", "infer", "export"}
 _MODULE_GROUPS = ("datamodule", "netmodule", "evalmodule")
-#: Module folders that are not tasks: shared fragments, task-less examples, ``config init`` output.
-_NON_TASK_FOLDERS = {"_shared", "demo", "mine"}
+#: Module folders that are not tasks: shared fragments and task-less examples.
+_NON_TASK_FOLDERS = {"_shared", "demo"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,15 +165,15 @@ def check_comment_budget(path: Path) -> LintFinding | None:
 
 
 def run_lint(project_dir: Path) -> list[LintFinding]:
-    layout = resolve_conf_layout(project_dir)
+    layout = resolve_conf_layout()
     findings: list[LintFinding | None] = [check_comment_budget(path) for path in iter_all_conf_files(layout)]
     findings += [check_node_leaf(path) for path, _ in _layer_files(layout, "node")]
     tasks = {path.stem for path, _ in _layer_files(layout, "task")} | _contract_tasks()
     findings += [check_task_preset(path) for path, _ in _layer_files(layout, "task")]
-    project = layout.project.path if layout.project else None
+    own = {layer.path for layer in project_conf_layers(project_dir)}
     for group in _MODULE_GROUPS:
         for path, root in _layer_files(layout, group):
-            if root != project:  # a project module may name a custom executor and live anywhere
+            if root not in own:  # a project module may name a custom executor and live anywhere
                 findings += [check_module(path), check_module_folder(path, root, tasks)]
     findings += [
         LintFinding(path=layer.path / rel, rule="duplicate", message=f"{rel} also exists in {', '.join(other.label for other in layers if other is not layer)}; rename one copy.")

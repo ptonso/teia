@@ -3,11 +3,11 @@
 Teia core is the thin runtime layer around config composition, object instantiation, run layout, eval hooks, and export hooks.
 
 The console entrypoint lives in `teia.core.cli`, and subcommands are discovered from `teia.core.commands`.
-The installed package is the config source of truth; a project `conf/` is a thin optional overlay composed on top through Hydra `searchpath`.
+The installed package is the config source of truth; a project adds its configs as a plugin (`src/<package>/conf/`), composed through Hydra `searchpath`.
 
 ## CLI
-- `teia config init`: write project `conf/module/custom.yaml` and `conf/datamodule/custom.yaml` override stubs
-- `teia config list`: list the config layers Teia composes from (core, active packs, project overlay)
+- `teia init`: make a folder a plugin and link the agent skills; `--check` verifies it
+- `teia config list`: list the config layers Teia composes from (core and every installed plugin)
 - `teia config show <group>=<option> [--resolved]`: print a config group option's source file, or its composed value with `--resolved`
 - `teia train`: compose config, build runtime objects, execute training, run post-train test/eval, and run export only when enabled (`--export` or `train.run_export_after_train=true`)
 - `teia test`: compose config, run test stage, run the eval graph
@@ -52,7 +52,7 @@ Common root-level override keys:
 
 `task` is the main selector. In Teia-shaped projects, task selection implies the default `datamodule`, `module`, and `eval` groups. Users override only what differs from the default behavior.
 
-The config source of truth is packaged YAML under `teia.core.config/conf/`, with active branch packs layering their own packaged `config/conf/` trees on top through manifest-driven discovery and Hydra `searchpath`. A project `conf/` (written by `teia config init`) is an optional overlay that adds option files such as `module/custom.yaml`; it is never a full copy.
+The config source of truth is packaged YAML under `teia.core.config/conf/`, with active branch packs layering their own packaged `config/conf/` trees on top through manifest-driven discovery and Hydra `searchpath`.
 For built-in Teia targets, the shipped `conf/` should spell out all defaulted parameters explicitly, including `auto` modes for dynamic defaults.
 
 `runtime` now owns only execution controls such as seeding, strictness, matmul precision, and post-stage behavior flags.

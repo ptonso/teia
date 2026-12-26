@@ -88,7 +88,7 @@ Choose the cheapest way that keeps equal whatever the claim is about. A trained 
 A project is ready to publish when:
 1. It installs and runs with only released packages: `teia`, other published plugins and released libraries.
 2. Every dependency is pinned to a released version or a tagged commit.
-3. `teia plugin check --publish` reports no error ([plugin](plugin.md)).
+3. `teia init --check --publish` reports no error ([plugin](plugin.md)).
 4. Every baseline's upstream commit is recorded, together with how the baseline was run.
 
 Frozen copies taken from a private workshop need no step at publication, since the project never depended on the workshop. A copy under a copyleft license binds the project to that license from the day it was taken.

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
+import tempfile
 from typing import Any
 
-from teia.core.config.layers import raise_if_ambiguous, resolve_conf_layout
+from teia.core.config.layers import ConfLayout, raise_if_ambiguous, resolve_conf_layout
 from teia.core.utils import get_dot_path, parse_override, read_yaml, slugify
 
 
@@ -22,12 +24,8 @@ def resolve_resumable_run_dir(run_dir: Path) -> Path:
     )
 
 
-def compose_project_config(
-    project_dir: Path,
-    config_dir: Path | None = None,
-    overrides: list[str] | None = None,
-) -> dict[str, Any]:
-    composed, _ = compose_overlay_config(project_dir=project_dir, config_dir=config_dir, overrides=overrides or [])
+def compose_project_config(overrides: list[str] | None = None) -> dict[str, Any]:
+    composed, _ = compose_config(overrides)
     return composed
 
 
@@ -43,11 +41,7 @@ def compose_run_config_tree(
     resolved_run_dir = resolve_resumable_run_dir(run_dir)
     snapshot_root = resolved_run_dir / "config" / "conf"
     saved_overrides = load_saved_overrides(resolved_run_dir)
-    composed, hydra_payload = compose_overlay_config(
-        project_dir=resolved_run_dir / "config",
-        config_dir=snapshot_root,
-        overrides=[*saved_overrides, *(overrides or [])],
-    )
+    composed, hydra_payload = compose_config([*saved_overrides, *(overrides or [])], snapshot=snapshot_root)
     saved = load_saved_composed_config(resolved_run_dir)
     project_dir = saved.get("__project_dir__")
     if project_dir:
@@ -56,12 +50,19 @@ def compose_run_config_tree(
     return composed, hydra_payload, saved, saved_overrides, snapshot_root
 
 
-def compose_overlay_config(
-    project_dir: Path,
-    config_dir: Path | None = None,
-    overrides: list[str] | None = None,
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    layout = resolve_conf_layout(Path(project_dir), config_dir)
+def compose_config(overrides: list[str] | None = None, snapshot: Path | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Compose against the installed layers. A run's ``snapshot`` is laid over a copy of core's tree and used as
+    Hydra's primary dir, the only position that wins over the live tree of the plugin it was copied from."""
+    layout = resolve_conf_layout()
+    if snapshot is None:
+        return _compose(layout, layout.primary.path, overrides)
+    with tempfile.TemporaryDirectory() as tmp:
+        for source in (layout.primary.path, snapshot):
+            shutil.copytree(source, tmp, dirs_exist_ok=True)
+        return _compose(layout, Path(tmp), overrides)
+
+
+def _compose(layout: ConfLayout, primary: Path, overrides: list[str] | None) -> tuple[dict[str, Any], dict[str, Any]]:
     overrides = list(overrides or [])
 
     _raise_if_stray_plus_override(overrides)
@@ -78,7 +79,7 @@ def compose_overlay_config(
 
     GlobalHydra.instance().clear()
     try:
-        with initialize_config_dir(config_dir=str(layout.primary.path), version_base="1.3"):
+        with initialize_config_dir(config_dir=str(primary), version_base="1.3"):
             config = compose(config_name="config", overrides=compose_overrides)
             hydra_config = compose(config_name="config", overrides=compose_overrides, return_hydra_config=True)
     finally:

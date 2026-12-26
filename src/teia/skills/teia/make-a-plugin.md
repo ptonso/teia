@@ -2,7 +2,7 @@
 
 A plugin is the shape a Teia project takes so that it can be installed, reused and published. Its Python lives in one package named after the project, so anyone reading `_target_: headvlm.node.net...` knows which package to install. Its configs use the same group paths as Teia's own, and a small search-path file registers them with Teia when the package is installed. Config paths are shared by every installed package, so each name must be new: a run that selects a path two packages ship stops with an error naming both, and `teia config lint` reports every clash.
 
-Start every new project this way. An existing project with a root `conf/` and loose Python moves into the same shape.
+Start every new project this way. An existing project with loose configs and Python moves into the same shape.
 
 ## Layout
 
@@ -19,22 +19,20 @@ Start every new project this way. An existing project with a root `conf/` and lo
       {data,net}module/<task>/<name>.yaml  module                 -> <graph>module=<task>/<name>
       evalmodule/<family>/<profile>.yaml   evaluation, new families only -> evalmodule=<family>/<profile>
       task/<task>.yaml                  preset, new tasks only    -> task=<task>
-  conf/                                  local overrides only; never shipped
 ```
 
 The package name is the distribution name with `-` replaced by `_`. A task has one preset across all packages, shipped with its default, so a plugin adds modules to an installed task and ships a preset only for a task it introduces.
 
 ## Steps
 
-1. **Scaffold.** From the project root, run `teia plugin init --name <distribution>`. It creates the files of the layout that are missing and keeps every existing file. If a `pyproject.toml` already exists, `teia plugin check` will name what it lacks.
+1. **Scaffold.** From the project root, run `teia init` (add `--name <distribution>` when the folder name is not the wanted one). It creates the files of the layout that are missing and keeps every existing file. If a `pyproject.toml` already exists, `teia init --check` will name what it lacks.
 2. **Add a `LICENSE`** matching the `license` field. Ask the user which license, and suggest a permissive one (Apache-2.0, MIT) unless the project wraps copyleft code ([baselines](baselines.md#where-the-code-lives)).
 3. **Move existing work in.** For a project that already has configs and Python:
    - Python components go to `src/<package>/node/...` at the path their kind belongs to ([write-component](write-component.md#2-place-it-where-its-neighbours-are)), contracts to `src/<package>/task/`.
    - Config files go to the same path in `src/<package>/conf/`. A preset for an installed task becomes the modules it selected plus a run script with those selections (`task=vision-cls netmodule=vision-cls/<name>`). A preset for a task the project introduces is named after it (`task/<task>.yaml`).
    - Update every `_target_` to the new dotted path, every `defaults:` mount to the new option name (`/node/net/encoder@encoder: <name>`), and every command line and run script to the new selections.
-   - Keep in the root `conf/` only personal overrides that should not ship, such as the `mine/` files `teia config init` writes.
 4. **Install it editable:** `pip install -e .` inside the project's environment. `teia config list` now shows a layer named after the package.
-5. **Check:** `teia plugin check`. Fix each finding and run it again until it reports no error. Each line names a rule and the file at fault. The table below covers the fixes that are not obvious from the message.
+5. **Check:** `teia init --check`. Fix each finding and run it again until it reports no error. Each line names a rule and the file at fault. The table below covers the fixes that are not obvious from the message.
 6. **Run it:** a one-batch pre-flight with the plugin's own modules, `teia train task=<task> netmodule=<task>/<name> data_root=<dir> --dry-run`.
 
 | Rule | Usual fix |
@@ -51,4 +49,4 @@ The package name is the distribution name with `-` replaced by `_`. A task has o
 
 ## Report
 
-List the files moved or created, the option names that changed (old and new, since the user's scripts and notes use them), the final `teia plugin check` result and the pre-flight result.
+List the files moved or created, the option names that changed (old and new, since the user's scripts and notes use them), the final `teia init --check` result and the pre-flight result.

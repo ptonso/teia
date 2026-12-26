@@ -1,18 +1,17 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
-from teia.core.runtime.composer import compose_overlay_config
+from teia.core.runtime.composer import compose_config
 
 
-def compose_choices(project_dir: Path, overrides: list[str]) -> dict[str, Any]:
+def compose_choices(overrides: list[str]) -> dict[str, Any]:
     """Compose ``overrides`` and return the flat ``group -> selected option`` map.
 
     This is ``hydra.runtime.choices`` — every config group Hydra knows about, mapped to the
     option name it resolved to (``None`` for an ``optional ...: null`` slot nobody selected).
     """
-    _, hydra_payload = compose_overlay_config(project_dir=project_dir, overrides=overrides)
+    _, hydra_payload = compose_config(overrides)
     choices = hydra_payload.get("runtime", {}).get("choices", {})
     return dict(choices) if isinstance(choices, dict) else {}
 
@@ -35,7 +34,7 @@ def _slot_qualified(override: str) -> bool:
     return "@" in override.split("=", 1)[0]
 
 
-def explain_overrides(project_dir: Path, overrides: list[str]) -> list[tuple[str, str, str]]:
+def explain_overrides(overrides: list[str]) -> list[tuple[str, str, str]]:
     """Attribute every changed group's final option to the override (or bundle chain) that set it.
 
     Composes once with every override, then once more per bundle-level override with that single
@@ -45,7 +44,7 @@ def explain_overrides(project_dir: Path, overrides: list[str]) -> list[tuple[str
     and its group is attributed to ``CLI`` first; whatever else is left changed only by the full
     override set is attributed to ``CLI`` too.
     """
-    full_choices = compose_choices(project_dir, overrides)
+    full_choices = compose_choices(overrides)
     attribution: dict[str, str] = {}
 
     for override in overrides:
@@ -56,13 +55,13 @@ def explain_overrides(project_dir: Path, overrides: list[str]) -> list[tuple[str
     bundle_overrides = [o for o in overrides if _is_bundle_override(o)]
     for bundle_override in bundle_overrides:
         remaining = [o for o in overrides if o != bundle_override and not _slot_qualified(o)]
-        without_choices = compose_choices(project_dir, remaining)
+        without_choices = compose_choices(remaining)
         changed = diff_choices(without_choices, full_choices)
         label = bundle_override.split("=", 1)[0]
         for group in changed:
             attribution.setdefault(group, label)
 
-    baseline_choices = compose_choices(project_dir, [])
+    baseline_choices = compose_choices([])
     changed_from_baseline = diff_choices(baseline_choices, full_choices)
     for group in changed_from_baseline:
         attribution.setdefault(group, "CLI")

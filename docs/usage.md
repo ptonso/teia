@@ -13,16 +13,16 @@ Three graphs make a run: a **datamodule** (raw data to typed `batch.*` fields), 
 ```
 compose config  ─►  instantiate  ─►  train  ─►  { test · eval · export }
 (package + your      (datamodule        (writes a run bundle under
- optional overlay)    + model)           runs/<project>/<experiment>/<run>/)
+ plugin's configs)    + model)           runs/<project>/<experiment>/<run>/)
 ```
 
-- **Compose**: Teia merges the config shipped inside the installed package with an optional, thin `conf/` overlay in your project directory. Your overlay adds new names and selects them.
+- **Compose**: Teia merges the config shipped inside the installed package with the configs of your project's plugin, `src/<package>/conf/`. Your plugin adds new names, and a run selects them.
 - **Instantiate**: the composed config becomes live objects: a datamodule reading your data, and a `TeiaNetModule` (a graph of model nodes and losses).
 - **Train / test / eval / export**: `teia train` runs the fit, then tests and evaluates if a test split exists, and exports an ONNX bundle with `--export`. `test`, `infer`, `eval` and `export` can be replayed later against a saved run.
 
 ## Where to go next
 
-- **[Configuration](configuration.md)**: override defaults, swap components, use a project `conf/` overlay, and understand the run bundle and multi-phase training.
+- **[Configuration](configuration.md)**: override defaults, swap components, keep your project's configs in its plugin, and understand the run bundle and multi-phase training.
 - **[Custom modules](custom_modules.md)**: the module-graph contract and the `TeiaNode` / `BaseActivation` / `BaseLoss` interfaces for writing your own network code.
 
 The precise contracts are in the package `specs/` tree.

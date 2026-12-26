@@ -1,4 +1,4 @@
-"""Static rules of ``teia plugin check`` over synthetic plugin trees. The environment rules need an installed plugin and are
+"""Static rules of ``teia init --check`` over synthetic plugin trees. The environment rules need an installed plugin and are
 exercised end to end against a real sandbox project."""
 
 from __future__ import annotations

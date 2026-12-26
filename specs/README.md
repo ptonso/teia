@@ -11,7 +11,7 @@ These specs describe the contracts a contributor must respect.
 3. [_template](_template.md): how a spec is written here.
 4. [stability](stability.md): the three layers, how each one changes, and what a version number promises.
 5. [ecosystem](ecosystem.md): plugins, where each kind of code lives, reuse, baselines, licenses and publishing.
-6. [plugin](plugin.md): what a plugin package must contain, and the rules `teia plugin check` verifies.
+6. [plugin](plugin.md): what a plugin package must contain, and the rules `teia init --check` verifies.
 
 
 **Contracts (`base/`).** The torch-only floor shared by every component.

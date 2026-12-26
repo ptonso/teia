@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from teia.core.eval.runner import run_group_eval, split_evalmodule
-from teia.core.runtime.composer import compose_overlay_config, compose_run_config_tree
+from teia.core.runtime.composer import compose_config, compose_run_config_tree
 from teia.core.runtime.engine import train_project
 from teia.core.datamodule.folds import fold_count, folds_path
 from teia.core.runtime.group_descriptor import is_group_dir, read_group_descriptor, run_dirs, write_group_descriptor
@@ -35,7 +35,6 @@ def is_grouped(config: dict[str, Any], project_dir: Path) -> bool:
 def train_group(
     *,
     project_dir: Path | None,
-    config_dir: Path | None,
     overrides: list[str],
     run_name: str | None,
     checkpoint: str | None,
@@ -50,8 +49,8 @@ def train_group(
     trained again from scratch, and a larger ``n_runs`` adds replicas. The aggregate report runs once every member
     has finished. A member failure propagates and leaves the group ``incomplete``."""
     project = Path(project_dir or ".").resolve()
-    config, _ = compose_overlay_config(project_dir=project, config_dir=config_dir, overrides=overrides)
-    base, _ = compose_overlay_config(project_dir=project, config_dir=config_dir, overrides=[*overrides, "runtime.fold=null"])
+    config, _ = compose_config(overrides)
+    base, _ = compose_config([*overrides, "runtime.fold=null"])
     validate_n_runs(config)
     validate_folds(config)
     fold, base_seed = config["runtime"]["fold"], int(config["runtime"]["seed"])
@@ -78,7 +77,6 @@ def train_group(
         _train_member(
             run_dir,
             project_dir=project,
-            config_dir=config_dir,
             overrides=member_overrides,
             checkpoint=checkpoint,
             skip_post_test=skip_post_test,

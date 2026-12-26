@@ -35,7 +35,7 @@ pip install pyteia
 teia init
 ```
 
-`teia init` links the teia skill into your project for your agent. An agent that loads the skill knows the CLI, the contracts and the conventions, and can prepare your data, wire a run, write a component or scaffold a plugin. Then ask it:
+`teia init` makes your project a plugin (run `pip install -e .` afterwards) and links the teia skill into it for your agent. An agent that loads the skill knows the CLI, the contracts and the conventions, and can prepare your data, wire a run, write a component or scaffold a plugin. Then ask it:
 
 ```
 /teia teach me about this system
@@ -47,7 +47,7 @@ If you prefer the traditional route, follow the [quick start](https://github.com
 
 - [Quick start](https://github.com/ptonso/teia/blob/main/docs/guide/quickstart.md): install, the demos and the task catalog.
 - [Using teia](https://github.com/ptonso/teia/blob/main/docs/usage.md): the mental model of a run.
-- [Configuration](https://github.com/ptonso/teia/blob/main/docs/configuration.md): overrides, swapping components, the project overlay.
+- [Configuration](https://github.com/ptonso/teia/blob/main/docs/configuration.md): overrides, swapping components, your project's configs.
 - [Custom modules](https://github.com/ptonso/teia/blob/main/docs/custom_modules.md): writing your own network code.
 - [Specs](https://github.com/ptonso/teia/blob/main/specs/README.md): the contracts for contributors.
 

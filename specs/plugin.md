@@ -6,7 +6,7 @@ Related: **Read first** [ecosystem](ecosystem.md), [architecture](architecture.m
 
 A plugin is an installable package that extends `teia` with components, configs and task contracts. Its Python lives in its own package, and its configs use the same group layout as `teia`. Installing a plugin registers its configs on the Hydra search path, so `teia train` selects them like any built-in option. A config path is unique across `teia`, every installed plugin and the project, and a run that selects a path shipped twice fails ([core/config](core/config.md#config-layers)).
 
-`teia plugin check` verifies a plugin folder against this spec. Static rules read the source tree. Environment rules need the plugin installed in the current environment, and compare it with `teia` and every other installed plugin.
+`teia init --check` verifies a plugin folder against this spec. Static rules read the source tree. Environment rules need the plugin installed in the current environment, and compare it with `teia` and every other installed plugin.
 
 Scenario: a project named `myproj` adds an encoder and a module for `vision-cls`. After `pip install -e .`, `teia train task=vision-cls netmodule=vision-cls/conv data_root=/ds/pets` runs it, and `node/net/encoder@netmodule.encoder=conv` mounts the encoder inside any other netmodule.
 
@@ -35,7 +35,7 @@ myproj/
       task/my-task.yaml                    preset of a task it adds     -> task=my-task
 ```
 
-`teia plugin init [path] --name <distribution>` creates the files above that are missing and never overwrites one. The checker is `teia.core.plugin` and the command `teia plugin check [path] [--publish]`.
+`teia init [path]` creates the files above that are missing and never overwrites one ([core/cli](core/cli.md#behavior)). The checker is `teia.core.plugin` and the command `teia init --check [path] [--publish] [--namespace]`.
 
 ## Contracts
 
@@ -97,4 +97,4 @@ A new rule is a function in `teia.core.plugin` returning findings, registered in
 - A plugin MUST NOT ship a config path that `teia` or another installed plugin ships, and, unless it is checked with `--namespace teia`, MUST NOT ship a preset for a task it does not introduce.
 - A plugin MUST register its configs through a search-path plugin and MUST NOT add `hydra_plugins/__init__.py`.
 - A plugin MUST NOT introduce a task whose name already exists in `teia` or another installed plugin.
-- `teia plugin check --publish` MUST report no error before a plugin is published.
+- `teia init --check --publish` MUST report no error before a plugin is published.

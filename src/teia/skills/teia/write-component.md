@@ -62,6 +62,6 @@ Write a leaf with a new name at `node/<graph>/<kind>/<name>.yaml` that points at
 1. Instantiate the class alone and run it on a random tensor shaped like its input. This catches shape and dtype mistakes before Teia's machinery is involved.
 2. Run `teia config lint`, then the one-batch pre-flight on the real data ([validate in layers](SKILL.md#ground-rules)). Wiring errors name the node and key: a missing producer, a duplicate output key, a cycle, an unresolvable dimension name, or a capture atom that the contract requires and the map lacks.
 3. If Teia reports a missing third-party package, it prints the `pip install` line. Install it, add it to the plugin's `pyproject.toml`, and rerun.
-4. Run `teia plugin check`: it confirms the docstring, the base class, the declared dependencies, and that no config path clashes with an installed one.
+4. Run `teia init --check`: it confirms the docstring, the base class, the declared dependencies, and that no config path clashes with an installed one.
 
 Then tell the user what you wrote, where it sits and why that folder, which neighbour you modelled it on, and how you checked it.

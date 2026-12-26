@@ -30,12 +30,12 @@ def project(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize("task", TASKS)
 def test_task_preset_passes_its_contract(task: str, project: Path) -> None:
-    _validate_task_contract(compose_project_config(project, overrides=[f"task={task}"]))
+    _validate_task_contract(compose_project_config(overrides=[f"task={task}"]))
 
 
 @pytest.mark.parametrize(("task", "graph", "name"), MODULES)
 def test_module_passes_the_contract_of_its_task(task: str, graph: str, name: str, project: Path) -> None:
-    _validate_task_contract(compose_project_config(project, overrides=[f"task={task}", f"{graph}module={task}/{name}"]))
+    _validate_task_contract(compose_project_config(overrides=[f"task={task}", f"{graph}module={task}/{name}"]))
 
 
 def _contracts() -> list[TaskContract]:
@@ -58,7 +58,7 @@ def _eval_in_keys(evalmodule: str, project: Path) -> set[str]:
     from teia.core.eval.graph import build_eval_graph, discover_node_entries
     from teia.core.eval.runner import split_evalmodule
 
-    layout = resolve_conf_layout(project)
+    layout = resolve_conf_layout()
     searchpath = "[" + ",".join(layer.uri for layer in layout.searchpath) + "]"
     GlobalHydra.instance().clear()
     try:

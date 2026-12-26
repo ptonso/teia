@@ -6,9 +6,8 @@ import io
 import os
 import tempfile
 import unittest
-from pathlib import Path
 
-from teia.core.commands.config import _run_init, _run_show
+from teia.core.commands.config import _run_show
 from teia.core.config.explain import explain_overrides
 
 
@@ -45,32 +44,9 @@ class ConfigShowTests(unittest.TestCase):
             _show("node/net/encoder=does_not_exist", resolved=True)
 
 
-class ConfigInitFromTests(unittest.TestCase):
-    def _init(self, tmp: str, value: str) -> None:
-        cwd = os.getcwd()
-        os.chdir(tmp)
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                _run_init(argparse.Namespace(from_task=value, force=False))
-        finally:
-            os.chdir(cwd)
-
-    def test_from_task_writes_the_resolved_modules(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            self._init(tmp, "task=vision-cls")
-            for group in ("datamodule", "netmodule", "evalmodule"):
-                self.assertTrue(os.path.isfile(os.path.join(tmp, "conf", group, "mine", "vision-cls.yaml")))
-
-    def test_from_requires_the_task_selector(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaises(ValueError):
-                self._init(tmp, "mnist_cls")
-
-
 class ConfigExplainTests(unittest.TestCase):
     def test_mount_swap_inside_a_task_module_is_attributed_to_cli(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            rows = explain_overrides(Path(tmp), ["task=vision-cls", "node/net/head@netmodule.head=pointwise_mlp"])
+        rows = explain_overrides(["task=vision-cls", "node/net/head@netmodule.head=pointwise_mlp"])
         by_group = {group: (option, source) for group, option, source in rows}
         self.assertEqual(by_group["node/net/head@netmodule.head"], ("pointwise_mlp", "CLI"))
         self.assertEqual(by_group["netmodule"], ("vision-cls/linear_probe", "task"))

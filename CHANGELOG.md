@@ -2,6 +2,15 @@
 
 Versioning rules: [specs/stability](specs/stability.md).
 
+## Unreleased
+
+### Breaking
+
+- `teia init` makes a folder a teia plugin and no longer creates a root `conf/`. `--project-root` is now a positional path. `teia plugin init` is folded into it, and `teia plugin check` is now `teia init --check`.
+- A project keeps its configs only in its plugin, `src/<package>/conf/`. The root `conf/` layer, `--config-dir` and `teia config init` are removed: move the files into the plugin and `pip install -e .`.
+- `compose_overlay_config` is now `compose_config(overrides)`, and `compose_project_config` takes only the overrides.
+- A run copies the project plugin's `conf/` into `run_dir/config/conf/`, and replay composes from that copy.
+
 ## 0.4.0 - 2026-12-09
 
 ### Added

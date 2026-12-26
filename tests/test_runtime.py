@@ -8,6 +8,7 @@ import pickle
 import sys
 import shutil
 import tempfile
+import pytest
 import torch
 import unittest
 import warnings
@@ -18,7 +19,6 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 
-from teia.core.config.scaffold import write_overlay_scaffold
 from teia.core.module.net import TeiaNetModule
 from teia.base.net import TeiaNode
 from teia.core.runtime.composer import compose_project_config
@@ -197,6 +197,10 @@ class DummyPipelineDataModule:
 
 
 class RuntimeValidationTests(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _mount_test_projects(self, project_layers: list[Path]) -> None:
+        self._project_layers = project_layers
+
     @staticmethod
     def _valid_runtime_config() -> dict:
         return {
@@ -499,27 +503,26 @@ class RuntimeValidationTests(unittest.TestCase):
             artifacts_dir=run_dir / "artifacts",
         )
 
-    @staticmethod
-    def _write_snapshot_test_project(root: Path, token: str = "before-edit") -> None:
-        write_overlay_scaffold(root=root, force=True)
+    def _write_snapshot_test_project(self, root: Path, token: str = "before-edit") -> None:
+        self._project_layers.append(root)
         (root / "data").mkdir(parents=True, exist_ok=True)
-        (root / "conf" / "evalmodule").mkdir(parents=True, exist_ok=True)
-        (root / "conf" / "datamodule").mkdir(parents=True, exist_ok=True)
-        (root / "conf" / "netmodule").mkdir(parents=True, exist_ok=True)
-        (root / "conf" / "datamodule" / "custom.yaml").write_text(
+        (root / "src/fake/conf" / "evalmodule").mkdir(parents=True, exist_ok=True)
+        (root / "src/fake/conf" / "datamodule").mkdir(parents=True, exist_ok=True)
+        (root / "src/fake/conf" / "netmodule").mkdir(parents=True, exist_ok=True)
+        (root / "src/fake/conf" / "datamodule" / "custom.yaml").write_text(
             "_target_: tests.test_runtime.SnapshotDataModule\n"
             "__task__: snapshot-task\n"
             "task: snapshot-task\n",
             encoding="utf-8",
         )
-        (root / "conf" / "netmodule" / "custom.yaml").write_text(
+        (root / "src/fake/conf" / "netmodule" / "custom.yaml").write_text(
             "_target_: tests.test_runtime.SnapshotModule\n"
             "__task__: snapshot-task\n"
             "task: snapshot-task\n"
             f"token: {token}\n",
             encoding="utf-8",
         )
-        (root / "conf" / "evalmodule" / "custom.yaml").write_text(
+        (root / "src/fake/conf" / "evalmodule" / "custom.yaml").write_text(
             "enabled: false\n",
             encoding="utf-8",
         )
@@ -527,7 +530,7 @@ class RuntimeValidationTests(unittest.TestCase):
     @unittest.skipUnless(HYDRA_AVAILABLE, "hydra is required for config composition tests")
     def test_runtime_ram_guard_defaults_compose(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            config = compose_project_config(project_dir=Path(tmp), overrides=[])
+            config = compose_project_config(overrides=[])
 
         ram_guard = config["runtime"]["ram_guard"]
         self.assertEqual(config["runtime"]["determinism"]["mode"], "prefer")
@@ -757,7 +760,6 @@ class RuntimeValidationTests(unittest.TestCase):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 config = compose_project_config(
-                    project_dir=root,
                     overrides=[
                         "hydra/job_logging=default",
                     ],
@@ -965,7 +967,6 @@ class RuntimeValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             config = compose_project_config(
-                project_dir=root,
                 overrides=[
                     "project_name=teia",
                     "experiment_name=det-v2",
@@ -1091,7 +1092,7 @@ class RuntimeValidationTests(unittest.TestCase):
             self.assertTrue((run_dir / "config" / "overrides.yaml").exists())
             self.assertTrue((run_dir / "config" / "hydra.yaml").exists())
 
-            (root / "conf" / "netmodule" / "custom.yaml").write_text(
+            (root / "src/fake/conf" / "netmodule" / "custom.yaml").write_text(
                 "_target_: tests.test_runtime.SnapshotModule\n"
                 "__task__: snapshot-task\n"
                 "task: snapshot-task\n"
@@ -1113,7 +1114,6 @@ class RuntimeValidationTests(unittest.TestCase):
 
             group_dir = train_group(
                 project_dir=root,
-                config_dir=None,
                 overrides=["datamodule=custom", "netmodule=custom", "evalmodule=custom", "data_root=data", "runtime.n_runs=3", "runtime.seed=7"],
                 run_name="grp",
                 checkpoint=None,
@@ -1132,7 +1132,6 @@ class RuntimeValidationTests(unittest.TestCase):
     def _train_group(self, root: Path, *extra: str, run_name: str = "cv") -> Path:
         return train_group(
             project_dir=root,
-            config_dir=None,
             overrides=["datamodule=custom", "netmodule=custom", "evalmodule=custom", "data_root=data", "folds=folds.csv", *extra],
             run_name=run_name,
             checkpoint=None,
@@ -1273,7 +1272,7 @@ class RuntimeValidationTests(unittest.TestCase):
             phase1_run_dir = Path(phase1_context["run_dir"])
             self._give_weights(phase1_run_dir)
 
-            (root / "conf" / "netmodule" / "custom.yaml").write_text(
+            (root / "src/fake/conf" / "netmodule" / "custom.yaml").write_text(
                 "_target_: tests.test_runtime.SnapshotModule\n"
                 "__task__: snapshot-task\n"
                 "task: snapshot-task\n"
@@ -1448,7 +1447,7 @@ class RuntimeValidationTests(unittest.TestCase):
             )
             run_dir = Path(train_context["run_dir"])
 
-            (root / "conf" / "netmodule" / "custom.yaml").write_text(
+            (root / "src/fake/conf" / "netmodule" / "custom.yaml").write_text(
                 "_target_: tests.test_runtime.SnapshotModule\n"
                 "__task__: snapshot-task\n"
                 "task: snapshot-task\n"

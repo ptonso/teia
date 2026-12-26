@@ -18,7 +18,7 @@ import yaml
 
 from teia.core.capture.store import CaptureWriter, store_dir
 from teia.core.eval.runner import split_evalmodule
-from teia.core.runtime.composer import compose_overlay_config
+from teia.core.runtime.composer import compose_config
 
 _SHARED_RUN = Path(importlib.import_module("teia.core").__file__).resolve().parents[1] / "conf/evalmodule/_shared/run.yaml"
 
@@ -49,7 +49,7 @@ def load_evalmodule(family: str, *, run_nodes: bool = False) -> dict[str, Any]:
     """The composed ``evalmodule`` nodes of ``evalmodule=<family>/default`` (without the shared run nodes by default,
     which read logger history a store-only fixture has none of)."""
     with tempfile.TemporaryDirectory() as tmp:
-        composed, _ = compose_overlay_config(project_dir=Path(tmp), overrides=[f"evalmodule={family}/default", "data_root=."])
+        composed, _ = compose_config([f"evalmodule={family}/default", "data_root=."])
     _, graph = split_evalmodule(composed["evalmodule"])
     if not run_nodes:
         for name in yaml.safe_load(_SHARED_RUN.read_text()):

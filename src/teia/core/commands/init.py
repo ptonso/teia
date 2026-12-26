@@ -1,35 +1,100 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
+import tomllib
+
+from teia.core.plugin import DISTRIBUTION_NAME
 
 
 COMMAND_NAME = "init"
-HELP = "Initialize a teia project: create conf/ and link the skills of teia and every installed plugin for coding agents."
+HELP = "Make a folder a teia plugin and link the agent skills into it, or check it with --check."
+DESCRIPTION = """Make a folder a teia plugin and link the agent skills into it.
+Creates only what is missing and never overwrites a file. Safe to run again."""
+EPILOG = """creates:
+  pyproject.toml
+  hydra_plugins/<package>_searchpath.py   registers src/<package>/conf
+  src/<package>/__init__.py
+  src/<package>/conf/                     your configs
+  src/<package>/node/                     your components
+  .claude/skills/, .agents/skills/        links, added to .gitignore
+
+<package> is NAME with - replaced by _."""
 
 AGENT_DIRS = (".claude", ".agents")
 GITIGNORE_HEADER = "# teia-managed skill links (absolute symlinks into the installed package; `teia init` recreates them)"
 
 
 def register_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> argparse.ArgumentParser:
-    parser = subparsers.add_parser(COMMAND_NAME, help=HELP)
-    parser.add_argument("--project-root", default=".", help="defaults to the current directory")
-    parser.set_defaults(_teia_handler=run)
+    parser = subparsers.add_parser(
+        COMMAND_NAME,
+        help=HELP,
+        description=DESCRIPTION,
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        usage="teia init [-h] [--name NAME] [--license SPDX] [path]\n       teia init --check [--publish] [--namespace PKG] [path]",
+    )
+    parser.add_argument("path", nargs="?", default=".", help="project folder (default: .)")
+    create = parser.add_argument_group("create")
+    create.add_argument("--name", help="distribution name, lowercase [a-z][a-z0-9_-]* (default: [project].name in pyproject.toml, else the folder name)")
+    create.add_argument("--license", metavar="SPDX", help="license written to a new pyproject.toml (default: Apache-2.0)")
+    check = parser.add_argument_group("check")
+    check.add_argument("--check", action="store_true", help="report every plugin rule the folder violates; writes nothing")
+    check.add_argument("--publish", action="store_true", help="also fail on what blocks publishing")
+    check.add_argument("--namespace", metavar="PKG", help="package that holds the plugin's Python (default: from the name)")
+    parser.set_defaults(_teia_handler=lambda args: run(args, parser.error))
     return parser
 
 
-def run(args: argparse.Namespace) -> int:
-    project_root = Path(args.project_root).resolve()
-    conf_dir = project_root / "conf"
-    conf_dir.mkdir(parents=True, exist_ok=True)
+def run(args: argparse.Namespace, error: Callable[[str], None]) -> int:
+    if args.check and (args.name or args.license):
+        error("--name and --license cannot be used with --check")
+    if not args.check and (args.publish or args.namespace):
+        error("--publish and --namespace need --check")
+    return _check(args) if args.check else _create(args)
 
-    linked = _link_skills(project_root)
-    _gitignore_links(project_root, linked)
 
-    print(f"Initialized teia project at {project_root}")
-    print(f"Skills linked: {', '.join(sorted({link.name for link in linked}))}")
-    print("Next: `teia config list`, then `teia config init` to scaffold override stubs in conf/.")
+def _check(args: argparse.Namespace) -> int:
+    from teia.core.plugin import check
+
+    findings = check(Path(args.path), publish=args.publish, namespace=args.namespace)
+    for finding in findings:
+        print(finding)
+    errors = sum(finding.level == "error" for finding in findings)
+    print(f"{errors} error(s), {len(findings) - errors} warning(s)")
+    return 1 if errors else 0
+
+
+def _create(args: argparse.Namespace) -> int:
+    from teia.core.plugin import scaffold
+
+    root = Path(args.path).resolve()
+    name = _distribution_name(root, args.name)
+    for path, created in scaffold(root, name, args.license or "Apache-2.0"):
+        print(f"{'created' if created else 'kept   '}  {path.relative_to(root)}{'/' if path.is_dir() else ''}")
+    linked = _link_skills(root)
+    _gitignore_links(root, linked)
+    print(f"linked   skills: {', '.join(sorted({link.name for link in linked}))}")
+
+    package = name.replace("-", "_")
+    target = "" if args.path == "." else f" {args.path}"
+    license_step = "" if any(root.glob("LICENSE*")) else "add a LICENSE file, then "
+    print(f"\nconfigs:     src/{package}/conf/\ncomponents:  src/{package}/node/")
+    print(f"next:        {license_step}pip install -e {args.path} && teia init --check{target}")
     return 0
+
+
+def _distribution_name(root: Path, name: str | None) -> str:
+    pyproject = root / "pyproject.toml"
+    declared = tomllib.loads(pyproject.read_text(encoding="utf-8")).get("project", {}).get("name") if pyproject.is_file() else None
+    if name and declared and name != declared:
+        raise SystemExit(f"error: --name {name} conflicts with [project].name {declared!r} in {pyproject}")
+    if name or declared:
+        return name or declared
+    if not DISTRIBUTION_NAME.fullmatch(root.name):
+        raise SystemExit(f"error: folder name {root.name!r} is not a valid distribution name; pass --name")
+    return root.name
 
 
 def _skills_root() -> Path:

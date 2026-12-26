@@ -27,7 +27,7 @@ pip install "pyteia[all]"       # all of the above
 
 When a configured run needs a missing package, teia stops before training and prints the exact install command.
 
-A project that builds on teia lists `pyteia` in its own dependencies. `teia plugin init` writes that for you.
+A project that builds on teia lists `pyteia` in its own dependencies. `teia init` writes that for you.
 
 ## First run
 
@@ -85,15 +85,14 @@ A **task** is a contract over what the graphs exchange (`teia.task.*`).
 
 ## Commands
 
-- `teia config init|list|show|tree|explain|lint`
-- `teia init`: creates the project `conf/` and links the teia skill
+- `teia config list|show|tree|explain|lint`
+- `teia init`: makes a folder a teia plugin and links the teia skill; `teia init --check` verifies it
 - `teia train`, `teia sweep`, `teia test`, `teia eval`, `teia infer`, `teia export`
-- `teia plugin init`, `teia plugin check`: scaffold a project as a plugin and verify it
 
 The full surface is in [core/cli](https://github.com/ptonso/teia/blob/main/specs/core/cli.md).
 
 ## Next
 
 - [Using teia](../usage.md): the mental model of a run.
-- [Configuration](../configuration.md): overrides, swapping components, the project overlay.
+- [Configuration](../configuration.md): overrides, swapping components, your project's configs.
 - [Custom modules](../custom_modules.md): writing your own network code.

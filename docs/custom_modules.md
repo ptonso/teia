@@ -143,10 +143,7 @@ head:
     pred.logits: [10]
 ```
 
-`_target_` resolves through `import`, so your package only needs to be importable — install it
-editable (`pip install -e .`) and reference `my_pkg.nn.MyHead`. Keep your node/preset YAML under a
-project `conf/` overlay (see [Configuration](configuration.md)) and select it with the
-group-override syntax.
+`_target_` resolves through `import`, so your package only needs to be importable: run `teia init`, install it editable (`pip install -e .`) and reference `my_pkg.nn.MyHead`. Keep your node and module YAML in the plugin, `src/my_pkg/conf/` (see [Configuration](configuration.md)), and select it with the group-override syntax.
 
 ---
 

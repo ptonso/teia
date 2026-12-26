@@ -12,7 +12,7 @@ from typing import Any
 from hydra.core.override_parser.overrides_parser import OverridesParser
 
 from teia.core.eval.runner import RunEvalSource
-from teia.core.runtime.composer import compose_overlay_config
+from teia.core.runtime.composer import compose_config
 from teia.core.runtime.engine import train_project
 from teia.core.runtime.group import is_grouped, train_group
 from teia.core.runtime.group_descriptor import run_dirs
@@ -86,13 +86,13 @@ def score_trial(trial_dir: Path, objective: str, mode: str) -> float:
     return sum(bests) / len(bests)
 
 
-def run_sweep(*, project_dir: Path | None, config_dir: Path | None, overrides: list[str], run_name: str | None) -> tuple[Path, list[str]]:
+def run_sweep(*, project_dir: Path | None, overrides: list[str], run_name: str | None) -> tuple[Path, list[str]]:
     """Run every trial and return the sweep directory and the best trial's overrides."""
     baseline, dimensions = split_overrides(overrides)
     if not dimensions:
         raise ValueError("teia sweep needs at least one sweep expression in the overrides, e.g. optim.lr=1e-3,1e-4.")
     resolved_project_dir = Path(project_dir or ".").resolve()
-    config, _ = compose_overlay_config(project_dir=resolved_project_dir, config_dir=config_dir, overrides=baseline)
+    config, _ = compose_config(baseline)
     objective, mode = config["sweep"]["objective"], config["sweep"]["mode"]
     if not objective or mode not in ("min", "max"):
         raise ValueError(f"sweep.objective must be set and sweep.mode must be min or max, got {objective!r} and {mode!r}.")
@@ -110,7 +110,7 @@ def run_sweep(*, project_dir: Path | None, config_dir: Path | None, overrides: l
     }
     for index, sampled in enumerate(plan):
         name = f"trial_{index}"
-        _train_trial(resolved_project_dir, config_dir, [*baseline, *sampled], name, sweep_dir)
+        _train_trial(resolved_project_dir, [*baseline, *sampled], name, sweep_dir)
         descriptor["trials"].append({"name": name, "overrides": sampled, "score": score_trial(sweep_dir / name, objective, mode)})
         scored = [trial["score"] for trial in descriptor["trials"]]
         descriptor["best"] = descriptor["trials"][scored.index({"min": min, "max": max}[mode](scored))]["name"]
@@ -121,13 +121,12 @@ def run_sweep(*, project_dir: Path | None, config_dir: Path | None, overrides: l
     return sweep_dir, best["overrides"]
 
 
-def _train_trial(project_dir: Path, config_dir: Path | None, overrides: list[str], name: str, sweep_dir: Path) -> None:
-    config, _ = compose_overlay_config(project_dir=project_dir, config_dir=config_dir, overrides=overrides)
+def _train_trial(project_dir: Path, overrides: list[str], name: str, sweep_dir: Path) -> None:
+    config, _ = compose_config(overrides)
     validate_n_runs(config)
     validate_folds(config)
     common: dict[str, Any] = dict(
         project_dir=project_dir,
-        config_dir=config_dir,
         overrides=overrides,
         run_name=name,
         checkpoint=None,

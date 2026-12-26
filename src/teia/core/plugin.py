@@ -1,4 +1,4 @@
-"""Plugin conformance checks: ``teia plugin check`` (specs/plugin.md).
+"""Plugin conformance checks: ``teia init --check`` (specs/plugin.md).
 
 Static rules read the plugin's source tree. Environment rules need the plugin installed in the running interpreter and
 compare it with ``teia`` and every other installed provider of components and configs.
@@ -27,6 +27,7 @@ import yaml
 DISTRIBUTION = "pyteia"
 MODULE_GROUPS = ("datamodule", "netmodule", "evalmodule")
 _NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+DISTRIBUTION_NAME = re.compile(r"[a-z][a-z0-9_-]*")
 _TITLE = re.compile(r'^\s*-\s*title:\s*"?(.+?)"?\s*$', re.M)
 
 
@@ -319,13 +320,12 @@ def compositions(plugin: Plugin) -> list[tuple[Path, str, Any]]:
             task = option.split("/")[0]
             selections.append((path, [f"task={task}"] * (task in presets) + [f"{group}={option}"]))
     results = []
-    with tempfile.TemporaryDirectory() as tmp:
-        for path, overrides in selections:
-            override = " ".join(overrides)
-            try:
-                results.append((path, override, compose_project_config(project_dir=Path(tmp), overrides=[*overrides, "data_root=data"])))
-            except Exception as exc:  # noqa: BLE001 - every failure is a finding
-                results.append((path, override, exc))
+    for path, overrides in selections:
+        override = " ".join(overrides)
+        try:
+            results.append((path, override, compose_project_config(overrides=[*overrides, "data_root=data"])))
+        except Exception as exc:  # noqa: BLE001 - every failure is a finding
+            results.append((path, override, exc))
     return results
 
 
@@ -564,15 +564,13 @@ class {cls}SearchPathPlugin(SearchPathPlugin):
 
 def scaffold(root: Path, name: str, license: str = "Apache-2.0") -> list[tuple[Path, bool]]:
     """Create the files a plugin needs (specs/plugin.md). Existing files are kept: ``(path, created)`` per file."""
-    if not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
+    if not DISTRIBUTION_NAME.fullmatch(name):
         raise SystemExit(f"{name!r} must be a lowercase distribution name ([a-z][a-z0-9_-]*).")
     package = name.replace("-", "_")
     files = {
         root / "pyproject.toml": _PYPROJECT.format(name=name, package=package, license=license, distribution=DISTRIBUTION, teia_version=metadata.version(DISTRIBUTION)),
         root / "hydra_plugins" / f"{package}_searchpath.py": _SEARCHPATH.format(package=package, cls="".join(p.title() for p in package.split("_"))),
         root / "src" / package / "__init__.py": "",
-        root / "src" / package / "conf" / ".gitkeep": "",
-        root / "src" / package / "node" / ".gitkeep": "",
     }
     created = []
     for path, text in files.items():
@@ -582,4 +580,9 @@ def scaffold(root: Path, name: str, license: str = "Apache-2.0") -> list[tuple[P
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
         created.append((path, True))
+    for folder in (root / "src" / package / "conf", root / "src" / package / "node"):
+        created.append((folder, not folder.exists()))
+        if not folder.exists():
+            folder.mkdir(parents=True)
+            (folder / ".gitkeep").touch()
     return created

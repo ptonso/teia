@@ -1,6 +1,6 @@
 ---
 name: teia
-description: Work with Teia, a Hydra-configured deep-learning runtime, inside a project. Learn what tasks, modules and components are installed by asking the CLI, prepare data for a task, wire train, eval, infer and export runs and experiments, score replica, cross-validation, multi-arm and sweep studies with a final evaluation, write new configs or Python components that respect Teia's contracts, including general, well-documented reimplementations of paper techniques, make the project an installable Teia plugin, wrap baselines for a fair comparison, and get a plugin ready to publish. Use whenever a project uses Teia (`teia train`, `teia plugin`, a `conf/` overlay, `task=...`).
+description: Work with Teia, a Hydra-configured deep-learning runtime, inside a project. Learn what tasks, modules and components are installed by asking the CLI, prepare data for a task, wire train, eval, infer and export runs and experiments, score replica, cross-validation, multi-arm and sweep studies with a final evaluation, write new configs or Python components that respect Teia's contracts, including general, well-documented reimplementations of paper techniques, make the project an installable Teia plugin, wrap baselines for a fair comparison, and get a plugin ready to publish. Use whenever a project uses Teia (`teia train`, `teia init`, `src/<package>/conf/`, `task=...`).
 ---
 
 # Working with Teia
@@ -32,7 +32,7 @@ Configuration mirrors that design in three layers:
 | **module** | `datamodule/` and `netmodule/` with one folder per task, `evalmodule/` with one folder per capture family (`cls`, `det`, ...) | A wired graph. It mounts leaves under names and connects their `in` and `out` keys. |
 | **task** | `task/<name>.yaml` plus a Python contract class | A preset choosing the task's datamodule, its `linear_probe` netmodule and its evalmodule, and a contract stating what crosses seam A and seam B. |
 
-The contract is what makes swapping safe. Every module in a task's folders promises to speak that task's contract, and Teia checks the promise before a run starts. So "which architectures can I try for this task?" is answered by listing the task's folder, and any of them can replace the default. Options are gathered from layers: Teia's core, every installed plugin (this project's included, once installed), and the project's local `conf/`.
+The contract is what makes swapping safe. Every module in a task's folders promises to speak that task's contract, and Teia checks the promise before a run starts. So "which architectures can I try for this task?" is answered by listing the task's folder, and any of them can replace the default. Options are gathered from layers: Teia's core and every installed plugin (this project's included, once installed).
 
 ## Three ways to work
 
@@ -44,11 +44,11 @@ Each step down costs more to maintain, so go only as far as the job needs. A req
 
 ## Ground rules
 
-- **Write only inside the project**: its plugin package `src/<package>/` (Python and configs, see [make-a-plugin](make-a-plugin.md#layout)) and its local `conf/`, which holds personal overrides that do not ship. Installed packages are read-only. A component that needs changing becomes a new component in the project, with a new name.
+- **Write only inside the project**: its plugin package `src/<package>/` (Python and configs, see [make-a-plugin](make-a-plugin.md#layout)). Installed packages are read-only. An installed component that lacks an option becomes a project subclass with a new name that adds it, and the project's leaf points at the subclass.
 - **Wiring and tuned recipes live in the project.** Never write a module, a task preset, a trainer, callbacks or an optimizer recipe into an installed package. A component proposed for Teia moves with its reference leaf only, and the wiring that used it stays in the project that wrote it.
 - **Reuse by installing, or by a frozen copy.** A component that another published package owns is used through its dotted path, and the project lists that package as a dependency. Code that lives only in the author's private workshop never becomes a dependency: the project takes a frozen copy under its own package, and the copy is the project's code from then on. Code that does not speak Teia is wrapped once.
 - **Every config path is new.** A file at the path of an installed option stops every run that selects it, with an error naming both copies, and `teia config lint` reports it. Give new files descriptive names of their own and select them.
-- **Validate in layers, cheapest first.** `teia config lint` checks the shape of config files. `teia train <overrides> -c job` prints the composed config, which shows what your overrides did, but it does not check the task contract or run any node. `teia train <overrides> --dry-run` runs the real pre-flight (contract, wiring, dependencies), builds the graphs on the real data and runs one batch, so it catches most mistakes. A pass shows the wiring works, and says nothing about whether the model learns. Last, `teia plugin check` verifies the project is a well-formed plugin.
+- **Validate in layers, cheapest first.** `teia config lint` checks the shape of config files. `teia train <overrides> -c job` prints the composed config, which shows what your overrides did, but it does not check the task contract or run any node. `teia train <overrides> --dry-run` runs the real pre-flight (contract, wiring, dependencies), builds the graphs on the real data and runs one batch, so it catches most mistakes. A pass shows the wiring works, and says nothing about whether the model learns. Last, `teia init --check` verifies the project is a well-formed plugin.
 - **Read errors as instructions.** Contract and wiring errors name the class, the node and the key at fault. Fix that key instead of trying variations.
 - **Finish with a short report**: files touched, commands run and what they showed, and open questions. A claim about the data or a result states how you checked it, so the user can tell a measurement from an impression. The results of a study come from its final evaluation ([conclude](conclude.md)).
 
@@ -62,6 +62,6 @@ Each step down costs more to maintain, so go only as far as the job needs. A req
 - [experiments](experiments.md): before a study of more than one run. State the hypothesis, the varied factor and the controls, derive the `project`, `experiment` and run names from them, and choose between replicas, cross-validation folds, a sweep and scripted variants.
 - [conclude](conclude.md): a study of replicas, folds, several arms or a sweep has finished training. Run the final evaluation with intervals, name which direction is better, and report the numbers with the right claim strength.
 - [run](run.md): run, test, evaluate, infer or export, and find the outputs.
-- [make-a-plugin](make-a-plugin.md): the project is not yet an installable plugin, or `teia plugin check` reports findings.
+- [make-a-plugin](make-a-plugin.md): the project is not yet an installable plugin, or `teia init --check` reports findings.
 - [baselines](baselines.md): the user wants to compare against existing methods, and needs to decide how each one runs and where its code lives.
 - [publish](publish.md): the project is about to become public, or another person must be able to reproduce it.

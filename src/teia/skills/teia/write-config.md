@@ -9,7 +9,7 @@ The most reliable way to write a config file is to start from a real one that is
 3. Change what differs, and select it (`netmodule=<task>/<new-name>`, or `node/net/head@netmodule.head=<new-name>` for a leaf).
 4. Validate: `teia config lint`, then a one-batch pre-flight ([validate in layers](SKILL.md#ground-rules)).
 
-Two scaffolds save typing, and both write into the local `conf/`, which never ships. Move a file into the plugin package once it should. `teia config init` writes placeholder leaf stubs whose `_target_` names something that does not exist yet, so keep only the stubs you fill in. `teia config init --from task=<task>` writes the task's three modules fully resolved into `conf/{datamodule,netmodule,evalmodule}/mine/<task>.yaml`. You own those outright: select them with `datamodule=mine/<task> netmodule=mine/<task> evalmodule=mine/<task>`, and add `task=<task>` to keep the contract check.
+To own a task's three modules outright, print each with `teia config show <group>=<option> --resolved` and save it under a new name in the plugin.
 
 ## The three shapes
 
@@ -43,8 +43,8 @@ Other mistakes that lint and the composer do not always stop:
 
 A new task is warranted when the data or the predictions differ in kind from every installed contract, so that no existing module set could satisfy it. It has three parts, and you can build them one at a time:
 
-1. **A contract class** in `src/<package>/task/<task>.py`. Its name must not exist in Teia or another installed plugin, and `teia plugin check` reports a clash. Read the `teia.base.task` docstring for the vocabulary, and open a contract of a similar task in `teia.task` as your template ([inspect](inspect.md#browsing-the-component-libraries)). Declare the batch fields and meta facts the datamodule will produce, and the capture atoms the network will produce.
-2. **A datamodule and a netmodule** in `conf/{data,net}module/<your-task>/`, each written as above, with the netmodule's `capture:` map covering the contract. The evaluation is a family: when an installed one scores your captured atoms (`teia config tree --root evalmodule`), the preset selects it. Otherwise write `conf/evalmodule/<family>/default.yaml` in the plugin.
-3. **A preset** in `conf/task/<your-task>.yaml` pointing at them and at your contract's dotted path.
+1. **A contract class** in `src/<package>/task/<task>.py`. Its name must not exist in Teia or another installed plugin, and `teia init --check` reports a clash. Read the `teia.base.task` docstring for the vocabulary, and open a contract of a similar task in `teia.task` as your template ([inspect](inspect.md#browsing-the-component-libraries)). Declare the batch fields and meta facts the datamodule will produce, and the capture atoms the network will produce.
+2. **A datamodule and a netmodule** in `src/<package>/conf/{data,net}module/<your-task>/`, each written as above, with the netmodule's `capture:` map covering the contract. The evaluation is a family: when an installed one scores your captured atoms (`teia config tree --root evalmodule`), the preset selects it. Otherwise write `src/<package>/conf/evalmodule/<family>/default.yaml` in the plugin.
+3. **A preset** in `src/<package>/conf/task/<your-task>.yaml` pointing at them and at your contract's dotted path.
 
 Any node those modules need that does not exist is a component ([write-component](write-component.md)). Verify with `--dry-run`: the contract checks that the modules and the data agree, and its errors name what is missing.

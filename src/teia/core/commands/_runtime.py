@@ -23,16 +23,14 @@ def dump_cfg(cfg: str, composed: dict[str, Any], hydra_payload: dict[str, Any] |
 
 
 def add_project_runtime_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--project-dir", default=".", help="Project root containing conf/.")
-    parser.add_argument("--config-dir", help="Explicit config directory. Defaults to <project>/conf.")
+    parser.add_argument("--project-dir", default=".", help="Project root: resolves runs, data paths and project Python.")
     parser.add_argument("--run-name", help="Optional run-name override.")
     _add_cfg_arg(parser)
     parser.add_argument("overrides", nargs="*", help="Hydra-style key=value overrides.")
 
 
 def add_train_runtime_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--project-dir", help="Project root containing conf/. Defaults to the current directory.")
-    parser.add_argument("--config-dir", help="Explicit config directory. Defaults to <project>/conf.")
+    parser.add_argument("--project-dir", help="Project root: resolves runs, data paths and project Python. Defaults to the current directory.")
     parser.add_argument("--run-name", help="Optional run-name override.")
     parser.add_argument("--from-run-dir", help="Existing run directory whose saved config snapshot seeds a continued train phase.")
     parser.add_argument(
