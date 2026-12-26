@@ -187,6 +187,15 @@ class GradSafeRichModelSummaryTests(unittest.TestCase):
 
         trainer.fit(StructuredSummaryModule(), train_dataloaders=loader)
 
+    def test_summary_counts_trainable_parameters(self) -> None:
+        module = StructuredSummaryModule()
+        module.layer.bias.requires_grad_(False)
+        summary = GradSafeRichModelSummary(max_depth=1)._summary(SimpleNamespace(strategy=None), module)
+
+        self.assertEqual(summary.trainable_parameters, 6)
+        self.assertTrue(module.layer.weight.requires_grad)
+        self.assertFalse(module.layer.bias.requires_grad)
+
 
 if __name__ == "__main__":
     unittest.main()

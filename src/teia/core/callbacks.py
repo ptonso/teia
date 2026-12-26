@@ -101,13 +101,13 @@ class GradSafeRichModelSummary(RichModelSummary):
     with ``grad_fn=None`` under no_grad, which the hook rejects
     (``AssertionError: Expected gradient function to be set``).
 
-    The summary is measurement-only, so no parameter needs grad: we disable grad on
-    every parameter for the duration of the summary and restore it afterwards. This
-    is model-agnostic — it sidesteps the whole class of view-of-leaf params without
-    knowing anything about the architecture.
+    The summary is measurement-only, so grad is disabled on every parameter while the
+    summary is built (its example forward runs there) and restored before the counts are
+    read, so ``Trainable params`` reports the real trainable set. This is model-agnostic:
+    it sidesteps the whole class of view-of-leaf params without knowing the architecture.
     """
 
-    def on_fit_start(self, trainer: Trainer, pl_module: LightningModule) -> None:
+    def _summary(self, trainer: Trainer, pl_module: LightningModule) -> Any:
         from lightning.pytorch.utilities.model_summary import model_summary as lightning_model_summary
 
         saved = [(p, p.requires_grad) for p in pl_module.parameters()]
@@ -116,7 +116,7 @@ class GradSafeRichModelSummary(RichModelSummary):
             p.requires_grad_(False)
         try:
             lightning_model_summary.parse_batch_shape = _safe_parse_model_summary_shape
-            super().on_fit_start(trainer, pl_module)
+            return super()._summary(trainer, pl_module)
         finally:
             lightning_model_summary.parse_batch_shape = original_parse_batch_shape
             for p, state in saved:

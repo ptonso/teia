@@ -445,7 +445,7 @@ def _run_lightning_stage(
         lightning = __import__("lightning.pytorch", fromlist=["Trainer"])
     except Exception as exc:  # pragma: no cover - depends on optional extras
         raise RuntimeError("Lightning is required to execute Teia modules without a native runner.") from exc
-    _suppress_lightning_litlogger_tip()
+    _suppress_lightning_setup_logs()
 
     try:
         import torch
@@ -642,25 +642,36 @@ def _bind_task_contract(config: dict[str, Any], datamodule_obj: Any, module_obj:
 # correct, but its lookup table lacks the "*-mixed" keys and warns anyway. Suppress just these.
 _KNOWN_GOOD_MIXED_PRECISIONS = {"16-mixed", "bf16-mixed"}
 
-_LIGHTNING_RANK_ZERO_LOGGERS = (
+_LIGHTNING_SETUP_LOGGERS = (
     "lightning.pytorch.utilities.rank_zero",
     "pytorch_lightning.utilities.rank_zero",
+    "lightning.pytorch.accelerators.cuda",
+    "pytorch_lightning.accelerators.cuda",
 )
-_LITLOGGER_TIP_PREFIX = "💡 Tip: For seamless cloud logging and experiment tracking,"
+# Lightning repeats these at every Trainer build (fit, then test, for each replica); teia's own lines report the run.
+_LIGHTNING_SETUP_PREFIXES = (
+    "💡 Tip: For seamless cloud logging and experiment tracking,",
+    "GPU available:",
+    "TPU available:",
+    "HPU available:",
+    "Using 16bit Automatic Mixed Precision",
+    "Using bfloat16 Automatic Mixed Precision",
+    "LOCAL_RANK:",
+)
 
 
-class _LightningLitLoggerTipFilter(logging.Filter):
+class _LightningSetupFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        return not record.getMessage().startswith(_LITLOGGER_TIP_PREFIX)
+        return not record.getMessage().startswith(_LIGHTNING_SETUP_PREFIXES)
 
 
-def _suppress_lightning_litlogger_tip() -> None:
-    """Suppress Lightning's litlogger promo through its rank-zero logging channel."""
-    for logger_name in _LIGHTNING_RANK_ZERO_LOGGERS:
+def _suppress_lightning_setup_logs() -> None:
+    """Drop Lightning's per-Trainer setup lines (device report, AMP notice, litlogger promo)."""
+    for logger_name in _LIGHTNING_SETUP_LOGGERS:
         logger = logging.getLogger(logger_name)
-        if any(isinstance(filter_, _LightningLitLoggerTipFilter) for filter_ in logger.filters):
+        if any(isinstance(filter_, _LightningSetupFilter) for filter_ in logger.filters):
             continue
-        logger.addFilter(_LightningLitLoggerTipFilter())
+        logger.addFilter(_LightningSetupFilter())
 
 
 @contextlib.contextmanager
