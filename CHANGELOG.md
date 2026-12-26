@@ -2,6 +2,13 @@
 
 Versioning rules: [specs/stability](specs/stability.md).
 
+## 0.5.1 - 2026-12-26
+
+### Fixed
+
+- The model summary reports the real `Trainable params`. It used to count while every parameter had grad disabled for the example forward, and printed 0.
+- A run no longer prints Lightning's setup lines (GPU, TPU and HPU availability, the AMP notice, `LOCAL_RANK`) at every fit and test. The default trainer leaves `limit_{train,val,test}_batches` unset, which drops the `was configured so 100% of the batches` lines and runs the same batches.
+
 ## 0.5.0 - 2026-12-26
 
 ### Breaking
