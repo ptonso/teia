@@ -84,7 +84,7 @@ Teia ships machinery and reference leaves. Tuned wiring and system recipes belon
 - Removed the `vision_default` trainer, the `vision_default` and `vision_fitness` callbacks and the `adamw_graph` optimizer. `adamw_warmup_decay` stays.
 - Evalmodules are folded by capture family instead of by task. `evalmodule/<task>/default` becomes `evalmodule/<family>/default`: `vision-cls`, `audio-cls`, `audio-wave-cls`, `tabular-cls` and `graph-node-cls` are `cls/default` (their files were identical), `vision-multi-cls`, `audio-multi-cls` and `tabular-multi-cls` are `multi-cls/default`, and `vision-det`, `vision-obb`, `vision-pose`, `vision-inst-seg`, `vision-sem-seg`, `vision-gen` (with `gfid`), `tabular-reg`, `tabular-survival` and `tabular-forecast` become `det`, `obb`, `pose`, `inst-seg`, `sem-seg`, `gen`, `reg`, `survival` and `forecast`. Presets and `evalmodule=` selections change accordingly.
 - Removed the head leaf `linear_cls`, identical to `linear`. Select `node/net/head@...=linear`.
-- Removed the board data nodes `CocoGraph`, `LabelmeGraph`, `CropNodes` and `NodeBoxes` with their leaves.
+- Removed the data nodes `CocoGraph`, `LabelmeGraph`, `CropNodes` and `NodeBoxes` with their leaves.
 - `GraphNodeCls` is typed on node features: `batch.node_box` and `batch.node_image` are replaced by `batch.node_feat [B N F]`. The task reads TU Dortmund graph files.
 - `PadNodeBoxes` is renamed `PadNodeRows` (leaf `pad_node_rows`, field `node_feat`), and `EdgeAdjacency` reads the length of any per-node tensor as its second input.
 - `NodePack(box_dim=...)` is renamed `NodePack(attr_dim=...)`.

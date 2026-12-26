@@ -5,7 +5,7 @@ Source: common knowledge
 
 Description:
   Selects the real nodes of a padded ``[B, N, C]`` prediction, giving one row per node, so a per-row loss
-  and activation run unchanged on the nodes of every board in the batch.
+  and activation run unchanged on the nodes of every graph in the batch.
 """
 
 from __future__ import annotations

@@ -50,21 +50,21 @@ Folds come from the data, and Teia never makes a split. The project writes a fol
 
 ```csv
 key,fold_0,fold_1,fold_2,fold_3,fold_4
-board-17_top,test,train,train,val,train
-board-17_bottom,test,train,train,val,train
-board-23_top,train,test,val,train,train
+patient-17_left,test,train,train,val,train
+patient-17_right,test,train,train,val,train
+patient-23_left,train,test,val,train,train
 ```
 
 ```bash
-python scripts/prep_folds.py data/pcb data/pcb/folds.csv     # the project's split, written once
-teia train task=vision-det data_root=data/pcb folds=folds.csv \
-  project=pcb experiment=detector run_name=yolo-m_img1280 runtime.n_runs=3
+python scripts/prep_folds.py data/scans data/scans/folds.csv     # the project's split, written once
+teia train task=vision-det data_root=data/scans folds=folds.csv \
+  project=scans experiment=detector run_name=yolo-m_img1280 runtime.n_runs=3
 ```
 
 - **`data_root` is the pool.** Nothing is copied or linked. The reader reads every item of the pool, ignoring any split folders it has, and each fold keeps the items its column names. `folds` is relative to `data_root`, or absolute.
 - **`key` is the reader's item key**, the identity joins already use: the file stem for image, audio and yolo trees (an image and its label share one row), `file_name` for coco, the `id_col` value or the row number for rows (split files count in train, val, test order). A reader whose items are finer than what you split (the boxes of a photo) keys its rows by the unit, so its items stay together.
 - **A cell is `train`, `val`, `test` or empty** (left out of that fold). Columns are `key` plus `fold_0 ... fold_<K-1>`; one `split` column instead defines the splits of a single run the same way.
-- **Write the table in a prep script of the project**, because the split depends on the data: whole boards or patients in one split, near-duplicates kept together, strata balanced. Keep the script with the study; the table is its record and can be diffed. A dataset that ships folds (a paper's `fold_0 ... fold_4` folders) becomes a pool plus a table with one conversion script.
+- **Write the table in a prep script of the project**, because the split depends on the data: every item of one patient or site in one split, near-duplicates kept together, strata balanced. Keep the script with the study; the table is its record and can be diffed. A dataset that ships folds (a paper's `fold_0 ... fold_4` folders) becomes a pool plus a table with one conversion script.
 - Preprocessing statistics fit on each fold's training split, so there is no leakage to manage.
 - Any override may read `${runtime.fold}` and `${runtime.seed}`, for a per-fold or per-seed input such as a proposals file. When the prep's val split depends on the seed, write one table per seed and set `folds='folds_s${runtime.seed}.csv'`.
 - `runtime.fold=<k>` trains only fold `k`, into the same group, so a scheduler can run folds in parallel. Rerunning the same command resumes the group: finished runs are kept, an unfinished one is trained again, and a larger `runtime.n_runs` adds replicas (seed 0 over every fold first, more seeds later).

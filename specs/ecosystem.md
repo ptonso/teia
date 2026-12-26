@@ -105,4 +105,4 @@ A new research project starts as a plugin from day one ([plugin](plugin.md)). A 
 - A wrapper MUST record its upstream repository, commit and license.
 - Every component `teia` ships MUST have a reference leaf in `teia`.
 - `teia` MUST NOT ship a tuned recipe, nor a netmodule other than `linear_probe` ([core/task](core/task.md#constraints)).
-- A project or plugin that copies a config from another package MUST give the copy a name of its own, prefixed with the project name (`pcb_vision_default`), so the original can evolve while the project stays pinned to its copy.
+- A project or plugin that copies a config from another package MUST give the copy a name of its own, prefixed with the project name (`myproject_vision_default`), so the original can evolve while the project stays pinned to its copy.

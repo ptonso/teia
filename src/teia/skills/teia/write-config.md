@@ -5,7 +5,7 @@ Use this when the components you need exist but no option combines them the way 
 The most reliable way to write a config file is to start from a real one that is close. Installed options were written to the shapes the engine and the linter expect, so copying one keeps you inside those shapes. For a netmodule, the close one is always the task's `linear_probe`: it shows the contract's input keys, the objective (activation and loss) and the `capture:` map, and your netmodule keeps all three while changing the architecture in between.
 
 1. Find the closest option ([inspect](inspect.md)) and print it with `teia config show <group>=<option>`.
-2. Save it under a new, descriptive name at the matching path in `src/<package>/conf/`. A copy of an installed config takes the project name as a prefix (`pcb_vision_default`), so the original can keep evolving while the project stays pinned to its copy.
+2. Save it under a new, descriptive name at the matching path in `src/<package>/conf/`. A copy of an installed config takes the project name as a prefix (`myproject_vision_default`), so the original can keep evolving while the project stays pinned to its copy.
 3. Change what differs, and select it (`netmodule=<task>/<new-name>`, or `node/net/head@netmodule.head=<new-name>` for a leaf).
 4. Validate: `teia config lint`, then a one-batch pre-flight ([validate in layers](SKILL.md#ground-rules)).
 
