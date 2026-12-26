@@ -94,6 +94,7 @@ def test_model_args_reach_timm():
     assert enc._model.blocks[-1].drop_path1.drop_prob == pytest.approx(0.5)
 
 
-def test_a_model_that_cannot_be_resized_names_the_way_out():
+def test_a_model_that_cannot_be_resized_names_the_way_out(monkeypatch):
+    monkeypatch.delattr(timm.models.beit.Beit, "set_input_size", raising=False)  # newer timm versions resize BEiT
     with pytest.raises(ValueError, match="model_args.img_size"):
         TimmEncoder(in_shape=(3, 112, 112), model_name="beit_base_patch16_224", pretrained=False, img_size=112)
