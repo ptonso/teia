@@ -12,6 +12,16 @@ Versioning rules: [specs/stability](specs/stability.md).
 - A run copies the project plugin's `conf/` into `run_dir/config/conf/`, and replay composes from that copy.
 - `GraphEncoder` and its leaves (`graph_{gatv2,gin,graphormer,sage,transformer}`) are removed. The graph tasks, their data nodes and `NodePack`/`NodeUnpack` stay. A project that uses the encoder copies it from 0.4.0 into its own package.
 - `Split` is removed. Any number of nodes can list the same key in their `in`.
+- `grad_checkpointing` of `TimmEncoder` and `HFEncoder` is an int: 0 none, 1 every block, k blocks 0, k, 2k. Replace `true` with `1` and `false` with `0`. A model without blocks takes only 0 or 1.
+- `TimmEncoder` refuses `global_pool: map` on a model whose weights hold no attention pool, and raises when two output modes are set together.
+
+### Results may change
+
+- `TimmEncoder` keeps the model's own pool by default. It used to add an attention pool with untrained weights to every plain ViT, DINOv3 and EVA model, and to average the others. A set `global_pool` is now the pool that runs: `avg` on a SigLIP model averages its tokens, where it used to keep the attention pool. The `timm_siglip` and `timm_resnet18` leaves run as before.
+
+### Added
+
+- `TimmEncoder` reshapes a ViT after its weights load: `img_size` and `patch_size` (timm's `set_input_size`), `depth` (keep the first blocks), `frozen_blocks` (freeze what comes before the blocks and the first blocks). `grid` returns the pooled vector and the patch tokens, `chunk_checkpoint: false` chunks without recomputation, and `model_args` passes any other option to `timm.create_model`. Every ViT parameter carries `_layer_id` for layer-wise rate decay.
 
 ## 0.4.0 - 2026-12-09
 
